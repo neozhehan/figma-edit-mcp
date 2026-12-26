@@ -475,8 +475,288 @@ The institutional review board stopped the trial early after four clinically imp
 
 This provides limiting evidence for Safer under **Enforcement (*Principle 2*)**. The system could mechanically detect the drug combination, but restricting it could obstruct appropriate care despite the available exceptions. Changing prescribing in the intended direction therefore did not, by itself, establish improved safety. Evaluation must also examine whether the restriction and its override process prevent necessary work from proceeding.
 <br>
+
+### 9.2 Evidence for Cleaner
+The studies in this section examine both parts of Cleaner. For *state quality*, they ask whether tracking dependencies and checking proposed changes help prevent defects and inconsistencies. For *structural clarity*, they ask how the information supplied to an AI model affects which relationships it identifies and whether combining similar relationship types preserves meaningful distinctions.
+
+#### 9.2.1 State Quality
+
+##### 9.2.1.1 LEDGER Improved Consistency Across Related Passages
+In [LEDGER: Scaling Agentic Document Editing with Dependency-aware Graph Retrieval](https://aclanthology.org/2026.findings-acl.515/), Wang and colleagues evaluated six AI models on 1,900 editing tasks using computer-generated documents. A change to a definition in one section, for example, could require updates to passages that used the term elsewhere.
+
+LEDGER built a graph of dependencies between parts of each document. It recorded both explicit references in the text and relationships inferred by an AI model. Before each edit, LEDGER used the graph to select which passages to show the model. Afterward, it checked for problems such as broken references and inconsistent terminology.
+
+The researchers used automated checks to measure whether related passages remained consistent after editing. They compared the complete system with three versions, each missing one feature ([Table 3](https://aclanthology.org/2026.findings-acl.515.pdf#page=8)).
+
+| Editing configuration | Consistency score |
+| --- | ---: |
+| Complete LEDGER system | 76.18% |
+| Passages selected by similarity alone, without dependency tracking | 62.47% |
+| Full document supplied in place of passages selected using the graph | 68.33% |
+| No checks by LEDGER after editing | 71.06% |
+
+Removing dependency tracking caused the largest drop in consistency, at 13.71 percentage points. In this philosophy’s terms, **Representation (*Principle 1*)** made explicit references in the document available to LEDGER. **Information (*Principle 4*)** determined which related passages the model saw when deciding how to make the edit.
+
+The findings support Cleaner through better *state quality*. The consistency scores alone cannot establish whether *structural clarity* also improved. They do not measure whether the artifact recorded the dependencies between passages more explicitly or more accurately after editing.
+
+##### 9.2.1.2 Recorded Dependencies Helped CAD Software Update Related Features and Flag Failures
+In [Parametric CAD Modeling: An Analysis of Strategies for Design Reusability](https://doi.org/10.1016/j.cad.2016.01.003), Camba, Contero, and Company compared three modeling strategies in SolidWorks, each with a different approach to dependencies between features.
+
+- *A. Horizontal Modeling* — avoids most direct dependencies between features.
+- *B. Explicit Reference Modeling* — retains selected dependencies and groups related features together.
+- *C. Resilient Modeling* — retains selected dependencies and organizes features by their function, importance and likelihood of affecting other features.
+
+The researchers observed how the models responded to edits but did not report how often defects remained in the models students submitted.
+
+Two findings provide **qualitative evidence for Cleaner**.
+
+**1. Recorded dependencies helped preserve correct geometry.**
+
+In the first experiment, 92 engineering students each modified one of four versions of a lever support. The task was to increase the radius of the arch at the top. After the initial edit, only models B and C had the intended shape. SolidWorks reported no errors in any version, including model A and a fourth version built by a student ([Figure 9](https://riunet.upv.es/server/api/core/bitstreams/f30ff094-68c7-4940-b264-f389bb9a4dde/content#page=12)). This illustrates how **Representation (*Principle 1*)** can preserve *state quality* by allowing related features to update together.
+
+**2. Recorded dependencies made failures detectable.**
+
+In two further experiments, one group of 32 students resized a tank cover and another group of 32 resized a housing. With model A, [ribs disappeared from the underside of the tank cover](https://riunet.upv.es/server/api/core/bitstreams/f30ff094-68c7-4940-b264-f389bb9a4dde/content#page=14) and [features went missing from the housing](https://riunet.upv.es/server/api/core/bitstreams/f30ff094-68c7-4940-b264-f389bb9a4dde/content#page=16) without warning. With models B and C, SolidWorks reported which features it could not rebuild. **Representation (*Principle 1*)** made the failed updates detectable, and **Information (*Principle 4*)** showed students where to look for defects.
+
+The study also provides **quantitative evidence for Faster**. When editing model C, students spent an average of [65% less time on the tank cover](https://riunet.upv.es/server/api/core/bitstreams/f30ff094-68c7-4940-b264-f389bb9a4dde/content#page=15) (3 min 45 sec versus 10 min 38 sec) and [73% less time on the housing](https://riunet.upv.es/server/api/core/bitstreams/f30ff094-68c7-4940-b264-f389bb9a4dde/content#page=17) (4 min 5 sec versus 14 min 59 sec) than when editing model A.
+
+The experiments compared complete modeling strategies, so they do not isolate the contribution of individual dependencies. In the last two experiments, students always edited model A first and model C last, so practice may have contributed to the time differences.
+
+##### 9.2.1.3 EnterpriseSim’s Checks Prevented Unsafe Writes in Single-Agent Tests
+In [EnterpriseSim: A Transactional Gym and Benchmark for AI Agent Reliability](https://arxiv.org/abs/2612.01881), Sah and colleagues used SQL to examine the changes AI agents made to a PostgreSQL database in a simulated business environment. The findings provide **qualitative evidence for Cleaner**, supported by **limited quantitative results**.
+
+The researchers compared three configurations of the tool across the same [seven single-agent test cases](https://arxiv.org/pdf/2612.01881v1#page=12). The baseline executed requests directly. The two enforcement configurations applied the same checks before writing to the database. They differed only in whether the tool told the model how to retry a refused request.
+
+| Tool configuration | Cases in which an unsafe change took effect |
+| --- | ---: |
+| 1. Baseline (direct execution) | 4 of 7 |
+| 2. Enforcement without retry guidance | 0 of 7 |
+| 3. Enforcement with retry guidance | 0 of 7 |
+
+Both enforcement configurations also accepted all 13 legitimate requests. The researchers tested too few cases to estimate reliably how often the checks would prevent defects or block legitimate work in production.
+
+A [separate rollback task](https://arxiv.org/pdf/2612.01881v1#page=2) illustrates how the checks preserved *state quality*. An AI model had to undo a faulty change to a service’s configuration. After the model read the configuration, another process enabled and locked a stricter firewall setting. Restoring the entire earlier version would undo both changes.
+
+In [tests with Gemini 3.8 Flash](https://arxiv.org/pdf/2612.01881v1#page=6), the rollback erased the security update in 2 of 2 runs with direct execution, 2 of 2 with a checklist in the prompt, and 0 of 2 with the tool’s checks.
+
+**Representation (*Principle 1*)** made the configuration’s version and locked settings visible to the tool. **Enforcement (*Principle 2*)** used those facts to reject the outdated rollback.
+
+A [test of simultaneous refunds](https://arxiv.org/pdf/2612.01881v1#page=12) exposed a limit. Two refunds could each pass the tool’s check while their combined value exceeded the allowed total. Preventing that inconsistency required the database to coordinate the two writes.
+
+##### 9.2.1.4 When Should a Merge Tool Return Control?
+
+In [Evaluation of Version Control Merge Tools](https://doi.org/10.1145/3691620.3695075), Schesch and colleagues replayed merges from Java projects on GitHub. Both branches passed their project’s tests before each merge. For Cleaner, the question is whether combining the edits introduces a defect.
+
+**Control (*Principle 3*)** calls for a tool to finish work that is already determined and return control when new judgment is needed. A **deterministic** rule always gives the same answer for the same inputs. A decision is **already determined** when the request, observable state and applicable rules establish which answer is appropriate.
+
+[Figure 8](https://homes.cs.washington.edu/~mernst/pubs/merge-evaluation-ase2024.pdf#page=7) reports 5,983 outcomes per tool. The researchers [classified conflict-free merges that passed the tests as *correct*](https://homes.cs.washington.edu/~mernst/pubs/merge-evaluation-ase2024.pdf#page=4). *Unhandled* merges left conflicts unresolved. *Incorrect* results included compilation failures, test failures, uncaught exceptions and timeouts.
+
+| Merge tool | Correct | Unhandled | Incorrect |
+| --- | ---: | ---: | ---: |
+| Git Merge (default `ort` strategy) | 2,748 | 3,078 | 157 |
+| Version Numbers | 2,782 | 3,044 | 157 |
+| Adjacent | 3,073 | 2,692 | 218 |
+
+**1. Git Merge — Can Return Control Too Early**
+
+- **Does it complete already-determined work?** Git combines many independent edits automatically, but it leaves competing version increases for a developer to resolve. If project policy requires the higher version, Git returns a decision the project has already made.
+- **Does it return control when new judgment is needed?** It did in the [DNS cache example](https://homes.cs.washington.edu/~mernst/pubs/merge-evaluation-ase2024.pdf#page=9). One branch changed which lock protected the cache. The other added code to remove empty entries. Git flagged a conflict, leaving the developer to decide whether the lock should also protect the new code.
+
+**2. Version Numbers — Can Extend Automation Appropriately**
+
+- **Does it complete already-determined work?** Yes, when project policy requires the higher version. *Version Numbers* starts with Git’s result and selects the higher number when both branches have raised it to different values. It produced 34 more correct merges than Git with the same number of incorrect results.
+- **Does it return control when new judgment is needed?** It leaves Git’s other conflicts unresolved, so it would also return the DNS cache conflict. But if the choice of version depends on which release the team intends to ship, the tool still selects the higher number. Its deterministic rule then takes a decision away from the developer who needs to make it.
+
+**3. Adjacent — Can Retain Control Too Long**
+
+- **Does it complete already-determined work?** Yes, when edits to neighboring lines are independent. *Adjacent* applied both edits in [a refactoring](https://homes.cs.washington.edu/~mernst/pubs/merge-evaluation-ase2024.pdf#page=9) where one branch changed how the program read text and the other changed how it parsed that text.
+- **Does it return control when new judgment is needed?** It failed this test in the DNS cache example. *Adjacent* treated the edits as independent because they affected different lines. The merged code checked for an empty entry and removed it outside the lock. Another thread could add a record between those operations, causing the program to discard the new record. The code compiled, but the automatic merge introduced a defect that reduced *state quality*.
+
+**Which tool best met both requirements?**
+
+*Version Numbers* showed the most promising balance for Cleaner, provided the project required the higher version. It resolved more merges correctly than Git without increasing the observed error count. *Adjacent* produced 325 more correct merges than Git, but also 61 more incorrect results.
+
+The study supports **Control (*Principle 3*)** indirectly. Tests can miss defects, and the researchers did not assess each project’s release policy or how well a developer or AI model would resolve the remaining conflicts. For an AI tool, the practical question is whether the request, observable state and applicable rules settle the next decision. If they do, the tool should proceed. If further judgment is needed, it should return control to the model.
+<br>
+
+#### 9.2.2 Structural Clarity
+
+##### 9.2.2.1 Extract, Define, Canonicalize — Preserving Distinctions in Knowledge Graphs
+
+In [Extract, Define, Canonicalize](https://aclanthology.org/2024.emnlp-main.548/), Zhang and Soh evaluated a system called EDC that builds knowledge graphs from text. Each entry records a subject, a relationship and an object. EDC extracts these entries, defines each relationship in context and checks whether it can reuse an existing label without changing the meaning.
+
+**Information (*Principle 4*) — Which relationship types should the tool show the model?**
+
+The researchers asked GPT-3.5 Turbo to refine its initial extractions against a fixed set of relationship types. In one condition, EDC retrieved relevant types and supplied their names and definitions to the model. In the other, it [omitted those suggestions](https://aclanthology.org/2024.emnlp-main.548.pdf#page=8) during refinement.
+
+For example, the model initially recorded `University of Burgundy → location → Dijon`. When EDC suggested `campus`, the model used that more specific relationship. The software changed which options it showed the model while keeping the permitted vocabulary the same.
+
+The researchers compared the model’s entries with those in a reference graph. Under their [strict matching rule](https://aclanthology.org/2024.emnlp-main.548.pdf#page=6), the subject, relationship and object must all match exactly in their respective roles. They measured agreement in two ways.
+
+- **Precision** is the share of the model’s entries that matched the reference graph.
+- **Recall** is the share of the reference graph’s entries that the model recovered.
+
+**Strict F1** is the harmonic mean of precision and recall. Both missing entries and extra entries that have no match lower the score. The table converts the [published scores](https://aclanthology.org/2024.emnlp-main.548.pdf#page=8) from a 0–1 scale to a 0–100 scale, where 0 means no matches and 100 means perfect agreement.
+
+| Dataset | Strict F1 without suggestions | Strict F1 with suggestions | Improvement |
+| --- | ---: | ---: | ---: |
+| WebNLG | 70.1 | 75.3 | +5.2 points |
+| REBEL | 46.6 | 51.6 | +5.0 points |
+| Wiki-NRE | 64.5 | 68.5 | +4.0 points |
+
+Supplying relevant relationship types improved strict F1 by 4.0 to 5.2 points across the three datasets. The reference graphs for REBEL and Wiki-NRE omitted some valid facts, so the scores could penalize correct extractions.
+
+**Representation (*Principle 1*) — How effectively can a tool reduce redundancy while preserving meaningful distinctions?**
+
+Suppose a graph records some people’s birthplaces under `birthplace` and others under `place of birth`. A query for everyone born in London could miss people if it checks only one label. Recording all those entries under one relationship type makes the equivalence explicit. Later queries can use that type without having to rediscover which labels mean the same thing.
+
+In a [second experiment](https://aclanthology.org/2024.emnlp-main.548.pdf#page=6), the researchers compared two ways of consolidating relationship types. Both methods started with the same graph for each dataset and no predefined vocabulary.
+
+- [**CESI**](https://arxiv.org/abs/1902.00172) represents each relationship phrase as a list of numbers called an *embedding*. It groups phrases with similar embeddings under one label.
+- [**EDC**](https://aclanthology.org/2024.emnlp-main.548.pdf#page=4) compares embeddings of relationship definitions to find candidate labels. It then asks the AI model whether any candidate preserves the relationship’s meaning in context. If none does, EDC keeps a separate label.
+
+The researchers [measured three properties](https://aclanthology.org/2024.emnlp-main.548.pdf#page=7) of each graph before and after consolidation.
+
+- **Number of relationship types** indicates how many different labels the graph uses to describe relationships.
+- **Redundancy** is the average cosine similarity between each relationship type and its closest match. A score of 1 means maximum similarity. Lower scores suggest less overlap in meaning. The actual proportion of duplicate types remains unknown.
+- **Precision** is the share of recorded facts that two independent reviewers judged correct against the source text.
+
+The [full results](https://aclanthology.org/2024.emnlp-main.548.pdf#page=8) show the lowest type count, lowest redundancy score and highest precision for each dataset in bold.
+
+| Dataset | Method | Relationship types ↓ | Redundancy ↓ | Precision ↑ |
+| --- | --- | ---: | ---: | ---: |
+| WebNLG | Original | 529 | 0.927 | **98.2%** |
+| WebNLG | CESI | 280 | 0.893 | 72.4% |
+| WebNLG | EDC | **200** | **0.833** | 95.6% |
+| REBEL | Original | 667 | 0.895 | **90.3%** |
+| REBEL | CESI | 307 | 0.854 | 50.4% |
+| REBEL | EDC | **225** | **0.831** | 86.7% |
+| Wiki-NRE | Original | 204 | 0.881 | **90.9%** |
+| Wiki-NRE | CESI | 114 | 0.849 | 75.3% |
+| Wiki-NRE | EDC | **106** | **0.833** | 89.8% |
+
+**Measured benefits and costs.** Both methods reduced the number of relationship types and the redundancy score on all three datasets. Both also lowered precision. In one [example the researchers observed](https://aclanthology.org/2024.emnlp-main.548.pdf#page=8), CESI grouped `place of birth`, `date of birth`, `place of death` and `cause of death` under `date of death`. The shared label erased the distinction between where someone was born and when they died.
+
+**Potential benefits for later work.** Consolidation could make queries like the London example easier to write and their results more complete. The researchers did not test subsequent queries, so the study leaves open whether those benefits outweighed the loss of precision.
+
+For **Representation (*Principle 1*)**, EDC illustrates a way to reduce redundancy while giving the model an explicit choice to preserve a distinction. Similarity identifies labels worth considering, and the model can reject them all. **EDC consolidated more labels than CESI while achieving lower redundancy and higher precision on every dataset.** The study compared two complete methods, so it cannot isolate how much the explicit definitions or the model’s check contributed to that advantage.
+
+##### 9.2.2.2 LLM-FK — Recovering Foreign Keys in Relational Databases
+
+In [LLM-FK](https://aclanthology.org/2026.findings-acl.1660/), Tang and colleagues tested how accurately an AI system could recover known foreign keys in [five benchmark databases](https://aclanthology.org/2026.findings-acl.1660.pdf#page=17) when the researchers withheld the foreign-key declarations.
+
+A *foreign key* makes a reference between records explicit. In the [retail database](https://github.com/Tzj-721/LLM-FK/blob/main/datasets/northwind/ground_truth.csv), for example, the foreign key from `Orders.CustomerID` to `Customers.CustomerID` tells us which customer placed each order. Without that declaration, the model has to decide whether matching IDs indicate a genuine reference.
+
+**During detection**, the researchers supplied [prepared data](https://github.com/Tzj-721/LLM-FK#run-with-the-prepared-datasets) for each database and kept the list of known foreign keys separate. LLM-FK used four AI agents, all running DeepSeek-R1.
+
+1. The **Profiler** [filtered the possible pairs of columns](https://aclanthology.org/2026.findings-acl.1660.pdf#page=5). It ruled out pairs with incompatible data types, for example, and checked whether the proposed target could uniquely identify a record.
+2. The **Interpreter** used the names of the tables in the remaining pairs to infer the database’s purpose and summarize each table’s role.
+3. The **Refiner** assessed each remaining pair separately and proposed a foreign key if it judged that one column referred to the other.
+4. The **Verifier** reviewed conflicting proposals together and decided which links to keep.
+
+**During evaluation**, the researchers [compared the proposals with the withheld list](https://github.com/Tzj-721/LLM-FK#results-and-evaluation), which served as *ground truth*. A prediction had to match the source column, the target column and the direction of the reference.
+
+The researchers also checked whether the Profiler had discarded any genuine foreign keys before the Refiner could consider them. In the retail database, the Profiler [narrowed 7,744 possible pairs to 60](https://aclanthology.org/2026.findings-acl.1660.pdf#page=19). Those 60 still included all 11 known foreign keys. Across all five databases, every known foreign key reached the Refiner.
+
+**Information (*Principle 4*) — What does each agent need to judge a proposed relationship?**
+
+The Refiner received table and column names, sample rows and statistics for each pair of columns. It passed its proposed links to the Verifier. The Interpreter [supplied its summary separately to both agents](https://aclanthology.org/2026.findings-acl.1660.pdf#page=22). To test how much the summary helped each agent, the researchers [withheld it from one agent at a time](https://aclanthology.org/2026.findings-acl.1660.pdf#page=8) and scored that agent’s predictions.
+
+In the [finance database](https://aclanthology.org/2026.findings-acl.1660.pdf#page=19), two columns ending in `s_symb` both contained security symbols. Without the Interpreter’s summary, the Refiner incorrectly inferred that one column referenced the other. With the summary, it distinguished daily market data from customer holdings and rejected the link. Two records can describe the same security without referring to each other.
+
+Each row identifies a database by its subject and number of tables. F1 combines precision and recall on the same 0–100 scale used in Section 9.2.2.1.
+
+| Database | Refiner F1 without → with summary | Verifier F1 without → with summary |
+| --- | ---: | ---: |
+| Commerce (8 tables) | 78 → 78 | 78 → 100 |
+| Retail (13 tables) | 92 → 92 | 100 → 100 |
+| Finance (33 tables) | 61 → 70 | 89 → 93 |
+| Manufacturing (71 tables) | 74 → 83 | 94 → 94 |
+| Music catalogue (382 tables) | 76 → 87 | 95 → 95 |
+
+The summary improved the Refiner’s F1 in three databases and the Verifier’s in two. In the music catalogue, it helped only the Refiner, by 11 points. In the commerce database, it helped only the Verifier, by 22 points.
+
+For **Information (*Principle 4*)**, the commerce result illustrates why each exchange must supply what the next judgment requires. The Verifier already had the Refiner’s proposals. It judged them more accurately when it also received the Interpreter’s summary.
+
+For *structural clarity*, supplying the context required for each judgment can help the AI model identify genuine relationships and avoid incorrect ones. The finance example illustrates how understanding the distinct roles of two tables prevented the model from inferring a relationship that did not exist.
+
+**Representation (*Principle 1*) — Which mistakes become visible when the tool records proposed links together?**
+
+LLM-FK [built a graph](https://aclanthology.org/2026.findings-acl.1660.pdf#page=6) of the Refiner’s predictions. It flagged columns with competing targets and chains of references that formed a cycle. The Verifier then judged which links to keep.
+
+In the [music catalogue](https://aclanthology.org/2026.findings-acl.1660.pdf#page=20), the Refiner proposed two targets for `l_artist_recording.entity0`, a column in a table that links artists to recordings. The proposed targets were `artist.id` and `artist_meta.id`. The Verifier compared the two targets and kept the link to the artist record. It removed the link to the table holding supplementary information about the artist.
+
+With both the Refiner and the Verifier receiving the summary, the researchers [compared predictions before and after the Verifier’s review](https://aclanthology.org/2026.findings-acl.1660.pdf#page=9). *Precision* measures the share of proposed links that matched known foreign keys. *Recall* measures the share of known foreign keys the system recovered.
+
+| Database | Precision before → after review | Recall before → after review |
+| --- | ---: | ---: |
+| Commerce (8 tables) | 64% → 100% | 100% → 100% |
+| Retail (13 tables) | 85% → 100% | 100% → 100% |
+| Finance (33 tables) | 56% → 91% | 96% → 96% |
+| Manufacturing (71 tables) | 71% → 93% | 99% → 96% |
+| Music catalogue (382 tables) | 77% → 91% | 100% → 100% |
+
+Review improved precision by **14 to 36 percentage points** across the five databases. In the retail database, the Verifier removed every incorrect proposal and kept all 11 genuine links. In the manufacturing database, it also removed some genuine links, reducing recall from 99% to 96%.
+
+For **Representation (*Principle 1*)**, the graph made competing references visible together. In the music catalogue, either proposed link could look plausible in isolation. Seeing both gave the Verifier a reason to compare the roles of the two target tables. The experiment measured the combined effect of the graph and the Verifier’s judgment.
+
+For *structural clarity*, a proposed set of relationships must be both accurate and complete. In the retail database, review removed false links without losing genuine ones. In manufacturing, the gain in precision came at a cost to completeness.
+<br>
+
+#### 9.2.3 The Relationship Between State Quality and Structural Clarity
+
+##### 9.2.3.1 From Cosmetic to Structural — When CodeHealth Scores and Test Results Diverge
+
+In their preprint [From Cosmetic to Structural](https://arxiv.org/abs/2610.33343), Hagatulah, Borg and Söderberg asked an AI coding agent to make 24,620 single-file solutions to competitive programming problems easier to maintain without changing their behavior. For each solution, they [ran the same agent twice](https://arxiv.org/pdf/2610.33343#page=7), starting from the original file both times.
+
+- **Self-review.** The instructions asked the agent to identify problems, edit the file and reread it to decide whether further changes were needed.
+- **Tool-guided review.** The agent also had access to CodeScene. The instructions asked it to consult the tool before and after editing. [CodeScene reported](https://arxiv.org/pdf/2610.33343#page=8) the type, severity and location of potential problems, along with a *CodeHealth* score from 1 to 10. Higher scores indicate fewer or less severe problems under CodeScene’s rules.
+
+**What changed in the code?**
+
+In Java and Python, the agent shifted from renaming variables toward moving blocks of code into separate methods. In Java, [extracting a method](https://arxiv.org/pdf/2610.33343#page=15) accounted for 6.4% of the refactoring operations detected under self-review and 45.2% under tool guidance.
+
+The clearest link to *structural clarity* concerns duplicate code. CodeScene [flagged blocks of at least 10 lines that were at least 75% similar](https://arxiv.org/pdf/2610.33343#page=34). In [955 Java files](https://arxiv.org/pdf/2610.33343#page=17), only the guided run reduced flagged duplication. In 148 files, only the self-review run did. Similarity alone cannot establish whether two blocks express the same rule and should change together.
+
+**Did the programs still work?**
+
+The researchers used the same CodeHealth metric for guidance and evaluation. They separately checked whether each program compiled where required and passed all the tests, which the agent could not see. The [results](https://arxiv.org/pdf/2610.33343#page=12) show the percentage of runs meeting each criterion, from **self-review → tool-guided review**.
+
+| Language | Higher CodeHealth than the original | Passed all checks | Both |
+| --- | ---: | ---: | ---: |
+| C++ | 30.6% → 69.6% | 62.1% → 59.8% | 17.6% → 42.8% |
+| Java | 46.9% → 81.8% | 77.2% → 68.6% | 33.6% → 54.8% |
+| Python | 43.0% → 77.2% | 82.4% → 78.7% | 34.4% → 60.3% |
+
+Across all three languages, guidance increased the share of runs that both raised the score and passed the checks. The overall pass rate fell in every language. In Java, 81.8% of guided runs raised the score, but only 54.8% also passed. That leaves [27% of all guided Java runs](https://arxiv.org/pdf/2610.33343#page=13) with a higher score and a failed check.
+
+The researchers counted a run as unsuccessful even when the [CodeScene server failed before the agent produced an edited file](https://arxiv.org/pdf/2610.33343#page=28). A more direct measure of *state quality* is how often the program ran but [produced an incorrect result](https://arxiv.org/pdf/2610.33343#page=20). In Java, that share rose from 12.6% to 19.1% of all runs.
+
+**What does this establish for Cleaner?**
+
+For **Information (*Principle 4*)**, deciding where to restructure code and deciding whether the result still works require different evidence. CodeScene could point the agent to repeated logic. Its score could rise even when the program gave a wrong answer. The researchers [changed the instructions and tool access together](https://arxiv.org/pdf/2610.33343#page=28), so the comparison cannot isolate the effect of the report alone.
+
+The two parts of Cleaner therefore need separate checks. For *structural clarity*, did the agent consolidate genuinely shared logic while preserving distinctions that matter? For *state quality*, did the program still produce the expected results? The study found more reductions in flagged duplication and more test failures under guidance. It did not establish that removing duplication caused those failures.
+
 <br>
 <br>
+<br>
+<br>
+<br>
+<br>
+<br>
+<br>
+<br>
+<br>
+<br>
+<br>
+<br>
+<br>
+<br>
+<br>
+<br>
+<br>
+
 
 ### [LEGACY] 5.6 Evidence for Representation
 
