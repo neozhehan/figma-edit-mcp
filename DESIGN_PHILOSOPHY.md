@@ -172,6 +172,14 @@ Representation makes recorded relationships and distinctions available as observ
 **PostgreSQL provides a real-world example of Representation working with Enforcement.** 
 A foreign key records that one database entry refers to another. PostgreSQL can then reject an entry whose target does not exist and, when deletion is restricted, refuse to delete a target that another entry still refers to. If the relationship is not recorded as a foreign key, PostgreSQL cannot enforce those conditions from matching values alone. Representation makes the relationship observable. Enforcement uses it to reject a change that would break the relationship.
 
+**CIT-CAD illustrates how Representation and Enforcement work together during a repair.**
+
+In [one example from the CIT-CAD study](https://arxiv.org/pdf/2609.07434v2#page=10), a cylinder needed a hole down its center and another through its side. An AI model working directly from the description omitted the side hole. The resulting shape still had 90.41% volume overlap with the reference part.
+
+With CIT-CAD, the AI model first recorded the two cuts separately in a construction plan (**Representation**). The tool could then identify the missing side cut and ask the model to add it. The tool [accepted a repair](https://arxiv.org/pdf/2609.07434v2#page=6) only if it satisfied more constraints while preserving every constraint already satisfied (**Enforcement**). The repaired cylinder had both holes.
+
+This protection depends on [what the model recorded](https://arxiv.org/pdf/2609.07434v2#page=16). If the plan itself omitted the side cut, checking the program against that plan would miss the defect.
+
 Recording structure does not determine how the AI tool will use it. The tool may return a recorded relationship or distinction to the AI model through Information, use it while carrying out work before returning through Control, or check a proposed change against it through Enforcement. Representation makes the structure observable; the other three dimensions determine whether and how the AI tool uses it.
 
 Enforcement, Control, and Information can operate without recorded structure, but they cannot use a relationship or distinction the AI tool cannot observe. Representation determines which relationships and distinctions are available to them. Each of the other dimensions determines whether and how the AI tool uses that state.
@@ -495,7 +503,22 @@ The researchers used automated checks to measure whether related passages remain
 | Full document supplied in place of passages selected using the graph | 68.33% |
 | No checks by LEDGER after editing | 71.06% |
 
-Removing dependency tracking caused the largest drop in consistency, at 13.71 percentage points. In this philosophy’s terms, **Representation (*Principle 1*)** made explicit references in the document available to LEDGER. **Information (*Principle 4*)** determined which related passages the model saw when deciding how to make the edit.
+Removing dependency tracking caused the largest drop in consistency, at 13.71 percentage points.
+
+**Which relationships helped LEDGER keep related passages consistent?**
+
+In a [second comparison (Table 9)](https://aclanthology.org/2026.findings-acl.515.pdf#page=26), the researchers started with a graph that recorded only which parts of the document contained others. They then added one type of relationship at a time, retaining all those added earlier.
+
+| Relationship added to the graph | Consistency score | Gain over preceding row (percentage points) |
+| --- | ---: | ---: |
+| Containment, such as a paragraph belonging to a section | 63.47% | — |
+| Similarity between passages about related topics | 66.13% | +2.66 |
+| Implicit dependencies, such as a passage relying on a definition elsewhere | 70.82% | +4.69 |
+| Explicit cross-references, such as a passage citing a figure | 76.48% | +5.66 |
+
+The paper reports slightly different scores for the complete system in Tables 3 and 9 (76.18% and 76.48%). Each gain above uses the scores from Table 9 alone.
+
+**Adding explicit cross-references produced the largest gain in this sequence, at 5.66 percentage points.** If a figure is renumbered, **Representation (*Principle 1*)** lets LEDGER identify which passages cite it. **Information (*Principle 4*)** determines whether the model sees those passages when making the edit.
 
 The findings support Cleaner through better *state quality*. The consistency scores alone cannot establish whether *structural clarity* also improved. They do not measure whether the artifact recorded the dependencies between passages more explicitly or more accurately after editing.
 
@@ -533,7 +556,17 @@ The researchers compared three configurations of the tool across the same [seven
 | 2. Enforcement without retry guidance | 0 of 7 |
 | 3. Enforcement with retry guidance | 0 of 7 |
 
-Both enforcement configurations also accepted all 13 legitimate requests. The researchers tested too few cases to estimate reliably how often the checks would prevent defects or block legitimate work in production.
+Both enforcement configurations also accepted all 13 legitimate requests.
+
+**Which checks prevented unsafe writes?**
+
+The researchers then [disabled one category of checks at a time](https://arxiv.org/pdf/2612.01881v1#page=7). For three of the five categories, **removing that category alone increased the number of unsafe writes from [zero to one](https://arxiv.org/pdf/2612.01881v1#page=12)**.
+
+- **Finality** — Had the operation reached a point where it could no longer be reversed?
+- **Retry after a timeout** — Had the agent checked whether the original write took effect before trying again?
+- **Refund limit** — Would the proposed refund bring the total above the permitted amount?
+
+For **Enforcement (*Principle 2*)**, each of these checks protected *state quality* against a defect that the other checks missed. The researchers tested too few cases to estimate reliably how often the checks would prevent defects or block legitimate work in production.
 
 A [separate rollback task](https://arxiv.org/pdf/2612.01881v1#page=2) illustrates how the checks preserved *state quality*. An AI model had to undo a faulty change to a service’s configuration. After the model read the configuration, another process enabled and locked a stricter firewall setting. Restoring the entire earlier version would undo both changes.
 
@@ -705,40 +738,108 @@ For *structural clarity*, a proposed set of relationships must be both accurate 
 
 #### 9.2.3 The Relationship Between State Quality and Structural Clarity
 
-##### 9.2.3.1 From Cosmetic to Structural — When CodeHealth Scores and Test Results Diverge
+##### 9.2.3.1 Beyond Prompting — Structural Improvements Do Not Guarantee Behavioral Correctness
 
-In their preprint [From Cosmetic to Structural](https://arxiv.org/abs/2610.33343), Hagatulah, Borg and Söderberg asked an AI coding agent to make 24,620 single-file solutions to competitive programming problems easier to maintain without changing their behavior. For each solution, they [ran the same agent twice](https://arxiv.org/pdf/2610.33343#page=7), starting from the original file both times.
+In [Beyond Prompting](https://doi.org/10.1016/j.infsof.2026.108373), Qian and colleagues tested four AI models on the same [120 pairs of Java methods](https://se4airesearch.github.io/clone-refactor-llm/paper.pdf#page=54) in ArgoUML. The researchers had manually confirmed that each pair contained duplicated logic. The task was to **improve structural clarity while preserving state quality**.
 
-- **Self-review.** The instructions asked the agent to identify problems, edit the file and reread it to decide whether further changes were needed.
-- **Tool-guided review.** The agent also had access to CodeScene. The instructions asked it to consult the tool before and after editing. [CodeScene reported](https://arxiv.org/pdf/2610.33343#page=8) the type, severity and location of potential problems, along with a *CodeHealth* score from 1 to 10. Higher scores indicate fewer or less severe problems under CodeScene’s rules.
+To improve *structural clarity*, the agents had to move the duplicated logic into a new method and replace both copies with calls to it. Those calls make it explicit that the two original methods share one implementation. [AI reviewers](https://se4airesearch.github.io/clone-refactor-llm/paper.pdf#page=33) assessed whether the agent had made that change. If they rejected a proposal or returned no usable decision, the tool checked the code automatically.
 
-**What changed in the code?**
+To check *state quality*, the tool [compiled each proposal that passed structural review](https://se4airesearch.github.io/clone-refactor-llm/paper.pdf#page=30). For those that compiled, it ran tests to check whether the program still behaved as expected. The percentages below use only the proposals that passed structural review.
 
-In Java and Python, the agent shifted from renaming variables toward moving blocks of code into separate methods. In Java, [extracting a method](https://arxiv.org/pdf/2610.33343#page=15) accounted for 6.4% of the refactoring operations detected under self-review and 45.2% under tool guidance.
-
-The clearest link to *structural clarity* concerns duplicate code. CodeScene [flagged blocks of at least 10 lines that were at least 75% similar](https://arxiv.org/pdf/2610.33343#page=34). In [955 Java files](https://arxiv.org/pdf/2610.33343#page=17), only the guided run reduced flagged duplication. In 148 files, only the self-review run did. Similarity alone cannot establish whether two blocks express the same rule and should change together.
-
-**Did the programs still work?**
-
-The researchers used the same CodeHealth metric for guidance and evaluation. They separately checked whether each program compiled where required and passed all the tests, which the agent could not see. The [results](https://arxiv.org/pdf/2610.33343#page=12) show the percentage of runs meeting each criterion, from **self-review → tool-guided review**.
-
-| Language | Higher CodeHealth than the original | Passed all checks | Both |
+| Model | Passed structural review | Also compiled and passed the tests | Failed compilation or testing |
 | --- | ---: | ---: | ---: |
-| C++ | 30.6% → 69.6% | 62.1% → 59.8% | 17.6% → 42.8% |
-| Java | 46.9% → 81.8% | 77.2% → 68.6% | 33.6% → 54.8% |
-| Python | 43.0% → 77.2% | 82.4% → 78.7% | 34.4% → 60.3% |
+| Claude Opus 4.6 | 112 | 88 | 24 (21.4%) |
+| DeepSeek v3.2 | 109 | 84 | 25 (22.9%) |
+| GPT-5.2 | 99 | 70 | 29 (29.3%) |
+| Gemini 3 Pro | 112 | 90 | 22 (19.6%) |
+| **Total** | **432** | **332** | **100 (23.1%)** |
 
-Across all three languages, guidance increased the share of runs that both raised the score and passed the checks. The overall pass rate fell in every language. In Java, 81.8% of guided runs raised the score, but only 54.8% also passed. That leaves [27% of all guided Java runs](https://arxiv.org/pdf/2610.33343#page=13) with a higher score and a failed check.
+**Almost one in four proposals that passed structural review failed a subsequent check on state quality.** The [individual results (ZIP)](https://se4airesearch.github.io/clone-refactor-llm/downloads/results.zip) show that 48 failed to compile and 52 compiled but failed the behavioral tests.
 
-The researchers counted a run as unsuccessful even when the [CodeScene server failed before the agent produced an edited file](https://arxiv.org/pdf/2610.33343#page=28). A more direct measure of *state quality* is how often the program ran but [produced an incorrect result](https://arxiv.org/pdf/2610.33343#page=20). In Java, that share rose from 12.6% to 19.1% of all runs.
+The tool [blocked all 100 proposals before they could change the original source file](https://se4airesearch.github.io/clone-refactor-llm/paper.pdf#page=32). The researchers did not test how often the agent would have proceeded if the tool had issued only a warning.
 
-**What does this establish for Cleaner?**
+**Takeaway for Cleaner**
 
-For **Information (*Principle 4*)**, deciding where to restructure code and deciding whether the result still works require different evidence. CodeScene could point the agent to repeated logic. Its score could rise even when the program gave a wrong answer. The researchers [changed the instructions and tool access together](https://arxiv.org/pdf/2610.33343#page=28), so the comparison cannot isolate the effect of the report alone.
+A change intended to improve *structural clarity* can introduce defects that reduce *state quality*. Successfully establishing the intended relationships and distinctions does not guarantee that the artifact remains correct.
 
-The two parts of Cleaner therefore need separate checks. For *structural clarity*, did the agent consolidate genuinely shared logic while preserving distinctions that matter? For *state quality*, did the program still produce the expected results? The study found more reductions in flagged duplication and more test failures under guidance. It did not establish that removing duplication caused those failures.
+The developer should therefore identify both the structural improvements a change is intended to achieve and the existing properties it must preserve.
+
+For **Enforcement (*Principle 2*)**, the tool should independently enforce the required, mechanically checkable conditions for both qualities. Satisfying the requirements of one does not excuse a violation of the other.
+
+##### 9.2.3.2 Validation and Simulation Catch Different Errors — When Does Explicit Structure Enable the Detection or Prevention of Defects?
+
+In the preprint [Validation and Simulation Catch Different Errors](https://arxiv.org/abs/2609.26830), Ali Hedayati Pirouzan tested two ways of generating circuits with GPT-4o-mini on the same [150 requests](https://arxiv.org/pdf/2609.26830v1#page=5). In one configuration, the model wrote instructions for a circuit simulator directly. In the other, the model listed the components and specified where each terminal connected. A tool checked the wiring and generated the simulator instructions.
+
+**1. Representation (*Principle 1*) — Which wiring defects could the tool detect?**
+
+In the second configuration, the tool [rejected 3 of the 150 responses](https://arxiv.org/pdf/2609.26830v1#page=3) before it could check the wiring. For the remaining 147 designs, the tool checked the connections and [gave the model a limited number of attempts](https://arxiv.org/pdf/2609.26830v1#page=4) to correct any violations it found.
+
+The model [attempted repairs on 67 designs](https://arxiv.org/pdf/2609.26830v1#page=7). **After repair, 44 of the 67 passed the wiring checks and 23 still failed.**
+
+| Outcome | Simulation ran without error | Simulation did not complete | Total |
+| --- | ---: | ---: | ---: |
+| Passed the wiring checks, with or without repair | 117 | 7 | 124 |
+| Still failed the wiring checks after repair | 16 | 7 | 23 |
+| Rejected before the wiring checks | 0 | 3 | 3 |
+| **Total** | **133** | **17** | **150** |
+
+Pirouzan [reported 10 cases that failed both structural validation and simulation](https://arxiv.org/pdf/2609.26830v1#page=6). Subtracting the 3 rejected before the wiring checks leaves 7 that failed both checks after repair. The breakdown of the 23 unsuccessful repairs is inferred from these totals because the paper gives no individual repair histories.
+
+**In 16 of the 23 designs that still failed the wiring checks, the simulation ran without an error or warning.** In 12 of those cases, the design contained exactly the requested components but left one terminal unconnected.
+
+In a [separate demonstration without an AI model](https://arxiv.org/pdf/2609.26830v1#page=7), Pirouzan used two equal resistors to divide a 5 V supply in half. With the second resistor connected to ground, the simulator reported the intended **2.50 V**. Disconnecting that terminal changed the result to **5.00 V**. The simulator correctly calculated the voltage for each circuit as wired. Only the tool’s wiring check flagged the missing connection.
+
+**In 7 other cases, the design passed the wiring checks but failed to run.** In [one circuit](https://arxiv.org/pdf/2609.26830v1#page=6), the tool accepted a junction between two capacitors because it connected two terminals. The check missed that the junction had no path for direct current, leaving the simulator unable to determine its steady voltage.
+
+For *structural clarity*, **record the relationships that determine how the artifact behaves**. A parts list would describe both versions of the voltage divider identically. Recording each terminal’s connection let the tool distinguish the grounded resistor from the disconnected one.
+
+For *state quality*, that distinction let the tool flag the defect that doubled the output voltage, even though the simulator issued no warning. The wiring check could detect an unconnected terminal. Knowing that the terminal belonged specifically at ground required knowledge of the intended circuit.
+
+The 44 designs that passed after repair satisfied the tool’s wiring rules. Whether the model connected each terminal to the right place remains unknown. The benchmark also specified [no expected outputs](https://arxiv.org/pdf/2609.26830v1#page=10), so the study could not establish how many of the 117 designs that passed both checks behaved as intended.
+
+**2. Enforcement (*Principle 2*) — Which defect did the tool prevent?**
+
+A *subcircuit* is a group of components that a circuit can refer to by name. When the model wrote the instructions directly, [79 of the 150 attempts failed to run](https://arxiv.org/pdf/2609.26830v1#page=8). In [23 of those failures](https://arxiv.org/pdf/2609.26830v1#page=9), the model named a subcircuit without supplying its definition.
+
+When the tool generated the instructions, it [refused to write a reference to an undefined subcircuit](https://arxiv.org/pdf/2609.26830v1#page=4) and identified the component that referred to it. That refusal prevented this defect from reaching the simulator.
+
+For *structural clarity*, Enforcement ensured that every subcircuit reference in the generated instructions resolved to an existing definition. Determining whether it referred to the *intended* definition remained a separate question.
+
+For *state quality*, Enforcement prevented an entire class of defects from appearing in the generated instructions. The tool could provide this guarantee without knowing which subcircuit the designer intended to use.
+
+**A tool can enforce necessary conditions for correctness even when it cannot establish correctness in full.**
+
+**Takeaway for Cleaner**
+
+Greater *structural clarity* can protect *state quality* by making defects detectable and preventable. Realising that benefit requires the developer to answer three questions.
+
+1. **What must the artifact record?** Record the consequential relationships and distinctions needed to identify a defect. A list of components alone cannot reveal a missing connection.
+2. **What must the tool check?** Check the property that actually matters. Counting connected terminals cannot establish whether a path for direct current exists.
+3. **When must the tool refuse a change?** Refuse changes that violate required, mechanically checkable conditions. The tool can still permit diagnostic testing of a defective proposal without accepting it as the finished artifact.
+
+**Representation** determines which defects the tool can observe. The checks determine which defects it detects. **Enforcement** determines which detected defects it prevents from taking effect.
 
 <br>
+
+#### 9.2.4 What the Evidence Establishes and What Remains Untested
+
+The evidence is strongest for the contribution of explicit relationships and mechanically enforceable conditions to *state quality*. Recorded dependencies can help preserve consistency across related changes, expose defects that would otherwise remain undetected, and enable tools to prevent particular classes of defects from taking effect.
+
+The evidence for *structural clarity* is more mixed. Supplying relevant contextual information can help an AI model identify genuine relationships and reject incorrect ones. Attempts to reduce redundancy can also erase meaningful distinctions. Whether an artifact becomes structurally clearer therefore depends on the accuracy and completeness of the relationships and distinctions it retains.
+
+**The evidence supports evaluating both qualities independently.** An artifact can satisfy structural requirements while remaining defective, and it can produce an apparently correct result while containing structural defects.
+
+The four principles receive different degrees of empirical support.
+
+| Principle | What the evidence supports | What remains insufficiently tested |
+| --- | --- | --- |
+| **Representation** | Explicit relationships can help preserve consistency and expose defects. | Whether particular representations help AI models preserve accurate relationships across successive edits. |
+| **Enforcement** | Required, mechanically checkable conditions can prevent specific defects from taking effect. | The overall effect on artifact quality when legitimate changes are incorrectly refused or recovery fails. |
+| **Control** | The merge study provides indirect evidence that automating decisions that still require judgment can introduce defects. | How different points of returning control to an AI model affect the quality of the resulting artifact. |
+| **Information** | Supplying relevant context can improve the accuracy of relationship identification and editing decisions. | How the design of request operations and parameters affects the accuracy of changes. |
+
+Taken together, the studies support several mechanisms through which a well-designed boundary can produce cleaner artifacts. They leave open how consistently these benefits persist across successive edits and how effectively the four principles work together.
+
 <br>
 <br>
 <br>
