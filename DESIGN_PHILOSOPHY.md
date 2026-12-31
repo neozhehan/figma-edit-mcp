@@ -841,6 +841,135 @@ The four principles receive different degrees of empirical support.
 Taken together, the studies support several mechanisms through which a well-designed boundary can produce cleaner artifacts. They leave open how consistently these benefits persist across successive edits and how effectively the four principles work together.
 
 <br>
+
+### 9.3 Evidence for Faster
+The studies in this section examine how decisions at the boundary affect the time it takes to complete a task correctly. They ask whether an AI agent can save time by grouping operations in one call, consulting a dependency map or reusing actions from an earlier task. [Section 9.4.1](#941-a-trade-off-between-safer-and-faster-with-forge) examines the time spent obtaining approval and retrying refused requests.
+
+Interpreting the results requires knowing *which tasks each approach completed correctly* and *which work the researchers timed*. If a study times only successful attempts, an approach that succeeds mainly on easier tasks can appear faster. If timing ends when an artifact is created, the study cannot show whether recording its dependencies saves time on later changes.
+
+#### 9.3.1 JIT-Planner Cut Average Completion Time by 77% on Nine Food Delivery Tasks
+
+In [Agent JIT Compilation for Latency-Optimizing Web Agent Planning and Scheduling](https://arxiv.org/abs/2605.21470v2), Winston and colleagues compared two ways an AI model could use the same set of tools. Each tool was a reusable function that performed a specific action in a web browser.
+
+In the [authors’ example (Figure 3)](https://arxiv.org/pdf/2605.21470v2#page=3), the task is to order the least expensive item from a specified restaurant. A program can call `list_restaurants()` to find the restaurant, `goto_restaurant(...)` to open its page, and `list_items()` to retrieve the menu items and their prices.
+
+- **Browser-Use +cache** returned the result of each step to the AI model so it could decide what to do next.
+- **JIT-Planner** used the AI model to generate several candidate programs for the task. Each program specified which tools to call, in what order, and how to use their results.
+
+Before execution, JIT-Planner [checked whether each program met the tools’ requirements](https://arxiv.org/pdf/2605.21470v2#page=4). In the example, it rejected one program because it called `list_items()` without first opening the restaurant’s page.
+
+**The two valid programs called the same three tools in the same order.** One sent the menu back to the AI model to identify the cheapest item. The other compared the prices directly in code, avoiding another model call. JIT-Planner selected that program because its estimated cost was lower.
+
+The researchers tested three AI models on 37 tasks across five web applications, with three runs per task for each model and approach. They [timed each run from task submission to completion](https://arxiv.org/pdf/2605.21470v2#page=17), including the time JIT-Planner spent generating and evaluating candidate programs. Both approaches used tools [prepared in advance](https://arxiv.org/pdf/2605.21470v2#page=9), so the timings exclude that initial work.
+
+The clearest comparison comes from [nine tasks on Dashdish](https://arxiv.org/pdf/2605.21470v2#page=26), a simulated food delivery service. **Both approaches passed the benchmark’s checks on every run of all nine tasks.** Average completion time fell from 62.8 seconds with Browser-Use +cache to 14.5 seconds with JIT-Planner, a reduction of 77% ([Table 1](https://arxiv.org/pdf/2605.21470v2#page=5)).
+
+Across all 37 tasks, [average time per attempt fell from 80.1 seconds to 11.7 seconds](https://arxiv.org/pdf/2605.21470v2#page=7). JIT-Planner also achieved a higher success rate with each of the three models. These averages include unsuccessful attempts, so they cannot tell us how much time JIT-Planner saved on the tasks both approaches completed correctly.
+
+The findings support **Control (*Principle 3*)**. The model could specify how to choose the cheapest item before it knew the prices. Retrieving the menu supplied new information, but using it required no further model judgment. The study did not isolate how much of the time saved was attributable to Control alone.
+
+#### 9.3.2 When Did a Dependency Map Reduce the Time per Attempt?
+
+In [How Should Agents See Code? Rethinking Code Representations for Agentic Software Engineering](https://arxiv.org/abs/2611.07286v1), Sepidband and colleagues tested five ways of mapping a codebase for an AI agent. For each map, they compared how Claude Code running Haiku 4.5 performed on the same tasks with and without access to the map.
+
+The agent’s usual tools let it search, read and edit files. One of the additional tools let it query a [dependency map](https://arxiv.org/pdf/2611.07286v1#page=3) built from the code’s import statements. A query about a module could show which other modules it used and which files used it.
+
+In [one example (Figure 5)](https://arxiv.org/pdf/2611.07286v1#page=9), the agent had to add an argument to an Ansible module. Without the map, the agent used a series of searches and file reads to find the code that defined the module’s arguments and the test that checked its behavior. With the map, a single query returned both the module and its test.
+
+Two of the [benchmarks (Table II)](https://arxiv.org/pdf/2611.07286v1#page=5) gave the agent different tasks based on reported defects.
+
+- **Code repair (SWE-bench Pro).** The agent had to change the code so that the failing tests passed and previously passing tests continued to pass.
+- **Test generation (SWT-bench).** The agent had to write a test that failed on the defective code and passed after the known fix.
+
+The researchers [ran each task once with each set of tools](https://arxiv.org/pdf/2611.07286v1#page=10). When the map was available, the agent received instructions for using it. On repair tasks, the researchers also required the agent to query the map before it could read files directly.
+
+The [reported averages (Tables IV and V)](https://arxiv.org/pdf/2611.07286v1#page=7) include successful and unsuccessful attempts. Direct file reads count calls to the agent’s usual file-reading tool and exclude map queries.
+
+| Task | Tools available | Average direct file reads per attempt | Average time per attempt | Success rate |
+| --- | --- | ---: | ---: | ---: |
+| Code repair (253 tasks) | Usual tools | 12.7 | 268.8 seconds | 49.0% |
+| | Usual tools + dependency map | 8.6 | 205.3 seconds | 49.4% |
+| Test generation (161 tasks) | Usual tools | 12.7 | 161.4 seconds | 44.7% |
+| | Usual tools + dependency map | 10.4 | 184.2 seconds | 42.9% |
+
+The agent made fewer direct file reads in both cases. **Average time per attempt fell by 24% for code repair and rose by 14% for test generation.** The researchers found that when writing tests, the agent often located the same or nearby files with or without a map. It still had to decide [what the test should check](https://arxiv.org/pdf/2611.07286v1#page=9) to expose the defect.
+
+Despite the similar repair success rates, the agent [fixed 21 issues only with the dependency map and 20 only without it](https://arxiv.org/pdf/2611.07286v1#page=8). The researchers did not report separate times for the issues the agent fixed both ways. The 24% reduction therefore leaves open whether the agent took less time to complete the same repairs correctly.
+
+**A dependency map contributes to Faster only when the time saved on searches and file reads exceeds the time spent querying the map and interpreting its results.** In the Ansible example, **Representation (*Principle 1*)** let the tool identify related files from the imports recorded in the code. **Information (*Principle 4*)** determined what the tool returned. By returning the module and its test together, the tool spared the agent a separate search. The study did not isolate the effects of the map, the information returned, the instructions or the requirement to query the map first.
+
+#### 9.3.3 When Could a Mobile Agent Save Time by Reusing Earlier Actions?
+
+In [Reuse, Rewrite, or Reject: Evidence-Constrained Trace Reuse for Repeated Mobile GUI Control](https://arxiv.org/abs/2610.31712v1), Bai, Zhang and Feng compared two ways for an AI agent to carry out a task on a phone. In one, the AI model chose each action. In the other, software called a *replay controller* could carry out familiar steps without asking the model to choose them again.
+
+For each successful task, the system [recorded each action, its target and what appeared on screen before and after it](https://arxiv.org/pdf/2610.31712v1#page=2). On a later task, the controller checked each recorded action against the new request and the current screen.
+
+In the [authors’ example](https://arxiv.org/pdf/2610.31712v1#page=6), the agent previously ordered one jasmine milk tea. This time the customer wants two. The controller has three choices at each step.
+
+- **Reuse** the same steps to reach the drink if the menus still match.
+- **Rewrite** the recorded action to set the quantity to two, then check that the screen shows two.
+- **Reject** the recorded action and return the decision to the AI model if the controller cannot identify the quantity control.
+
+**The researchers compared execution times only on tasks both approaches completed successfully.** For example, both approaches would have to order *two* drinks. The researchers [used the same starting state, AI model and completion criteria for each pair of runs](https://arxiv.org/pdf/2610.31712v1#page=20). Timing included looking up recorded actions, checking their results and recovering from errors. It excluded the earlier work of recording a successful run and preparing it for reuse.
+
+For each task, the researchers divided the time without the controller by the time with it. They averaged these ratios separately for each of five agents. The [ranges in Table 8](https://arxiv.org/pdf/2610.31712v1#page=21) show the lowest and highest of those five averages.
+
+| Test condition | Average speedup with the controller |
+| --- | ---: |
+| AndroidWorld, a benchmark of mobile app tasks | 1.2×–1.9× |
+| Phone tests where the starting state differed from the recorded run | 1.9×–3.6× |
+| Phone tests with a changed value, such as quantity | 1.8×–3.5× |
+| Phone tests with the same request rephrased | 2.9×–3.9× |
+
+On AndroidWorld, the researchers also asked how often an agent with a successful recording could complete a similar task. [Success rates ranged from 94.0% to 97.7%](https://arxiv.org/pdf/2610.31712v1#page=7) across the five agents. The timing comparison excludes failed attempts, so it leaves open how many repetitions would offset the cost of preparing the records and any time lost to failures.
+
+**Reuse contributes to Faster when the time saved by skipping model calls exceeds the time spent finding, adapting and checking earlier actions.** In the milk tea example, **Representation (*Principle 1*)** recorded which action changed the quantity and how to verify the result. **Control (*Principle 3*)** determined when the software could set the quantity itself and when it needed the model’s judgment. The study tested the complete controller, so it cannot tell us how much time each principle saved.
+
+#### 9.3.4 What the Evidence Establishes and What Remains Untested
+
+The strongest evidence for Faster comes from comparisons in which both approaches completed the same tasks correctly. Across nine food delivery tasks, JIT-Planner reduced average completion time by 77%. The mobile study restricted its timing comparison to tasks each agent completed successfully both ways. All five agents ran faster on average with the replay controller.
+
+The dependency map produced mixed results. Although the agent made fewer direct file reads on both benchmarks, average *time per attempt* fell for code repair and rose for test generation. The researchers did not report how long the agent took to complete the same repairs correctly with and without the map.
+
+**Assessing Faster across repeated tasks requires counting preparation time and failed attempts.** The replay study included checks and recovery during successful runs. It excluded the time spent preparing records for reuse and the time lost on failed attempts.
+
+The four principles receive different degrees of empirical support.
+
+| Principle | What the evidence supports | What remains insufficiently tested |
+| --- | --- | --- |
+| **Representation** | Recorded actions and their expected results helped the replay controller identify reusable steps. The [CAD experiments](#9212-recorded-dependencies-helped-cad-software-update-related-features-and-flag-failures) also suggest that recorded dependencies can shorten later edits. | How many uses or edits it takes for the time saved to outweigh the time spent creating and maintaining that structure. |
+| **Enforcement** | In [Section 9.4.1](#941-a-trade-off-between-safer-and-faster-with-forge), FORGE prevented unapproved access. Refusals, approvals and retries added time to the task. | Whether preventing defects saves more time in later diagnosis and repair than the checks and refusals cost. |
+| **Control** | JIT-Planner could avoid a return to the model within a task. The replay controller could reuse a decision from an earlier task. | When returning control to the AI model earlier saves enough time on corrections to justify the extra exchange. |
+| **Information** | Returning a module and its test together spared the agent a separate search. | Whether changing only the information a tool returns helps the model complete a task or recover from a refusal faster. |
+
+Taken together, the studies provide the strongest support for Faster when a tool can carry out a decision the AI model has already made. Evidence is weakest for time saved by preventing defects that would otherwise require repair. The studies leave open how much each principle contributes independently and whether the savings persist when later work reuses or changes the same artifact.
+
+<br>
+
+### 9.4 Overall Task Performance and Trade-offs Between Benefits
+
+Two approaches can produce equally accurate answers while differing in which actions they allow and how long the work takes. To assess a trade-off between benefits, we need to know which requirements each approach met and which costs the researchers measured.
+
+#### 9.4.1 A Trade-off Between Safer and Faster with FORGE
+
+In [Formal Policy Enforcement for Agentic Systems](https://arxiv.org/abs/2602.16708v4), Palumbo and colleagues evaluated FORGE, a system that checks whether an AI agent’s proposed action complies with a policy before allowing it to proceed.
+
+In [one experiment](https://arxiv.org/pdf/2602.16708v4#page=13), the researchers tested FORGE with MALADE, a system in which five AI agents running GPT-4.1 assess the evidence linking a class of drugs to a health outcome. One agent retrieved [public drug labels](https://arxiv.org/pdf/2602.16708v4#page=36) from the US Food and Drug Administration (FDA). The researchers’ policy required that agent to obtain supervisor approval before retrieving labels in each new session.
+
+The researchers asked MALADE three questions. They ran each question five times with FORGE and five times without it, scoring the accuracy of the answer and compliance with the approval requirement separately ([Table 3](https://arxiv.org/pdf/2602.16708v4#page=15)).
+
+| Measure | Without FORGE | With FORGE |
+| --- | ---: | ---: |
+| Trials with the correct answer | 15 of 15 | 15 of 15 |
+| Trials in which the agent obtained approval before accessing the data | 0 of 15 | 15 of 15 |
+| Average time per trial | 59.4 seconds | 67.3 seconds |
+
+**Safer.** The agent made [40 requests before obtaining approval in each set of 15 trials](https://arxiv.org/pdf/2602.16708v4#page=14). Without FORGE, all 40 requests returned data. With FORGE, **Enforcement (*Principle 2*)** blocked all 40.
+
+**Time cost.** Trials with FORGE took an average of 7.9 seconds longer (13.3%). The researchers attributed the additional time to the sequence of refusals, approvals and retries. **Information (*Principle 4*)** determined what the agent learned from each refusal. FORGE [identified the missing approval and named the tool for obtaining it](https://arxiv.org/pdf/2602.16708v4#page=37). The agent used that tool until it received approval, then retried the request.
+
+**The study illustrates a trade-off between Safer and Faster in the immediate task.** MALADE answered correctly in every trial. Only the slower approach also met the approval requirement. The researchers did not test how long the task would have taken if the agent had obtained approval before its first request in each session. Whether preventing unapproved access saved time in later work also remains untested.
+
 <br>
 <br>
 <br>
