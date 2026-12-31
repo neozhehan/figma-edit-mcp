@@ -136,7 +136,11 @@ The developer evaluates the combined effects of those decisions in three ways:
 
 One refusal can contribute to all three benefits. If a check refuses a change that would introduce a defect, that change does not take effect, the artifact stays cleaner than it otherwise would, and later repair work may be avoided.
 
-This distinction matters when evaluating a boundary. Several principles may be necessary for one effect, and one principle may contribute to several effects. Tracing each effect to its cause shows which parts are necessary, where the effect could fail, and which costs and countereffects belong in the same evaluation.
+Safer can also contribute to Faster by widening the user’s choice of AI models. Under comparable conditions, [smaller models generally respond faster than larger models but are less capable of following complex instructions](https://developers.openai.com/api/docs/guides/prompt-engineering#choosing-a-model). A larger model may therefore finish a difficult task sooner if it needs fewer attempts to get it right.
+
+A smaller model may reliably decide what to change yet make mistakes when translating that decision into a command. A tool that lets the model specify the change directly and refuses requests that violate required conditions may make the smaller model suitable for work that previously required a larger one. Switching models saves time only if the smaller model meets the same safety and correctness requirements and finishes sooner, even after accounting for retries and corrections.
+
+Several principles may be necessary for one effect, and one principle may contribute to several effects. Tracing each effect to its cause shows which parts are necessary, where the effect could fail, and which costs and countereffects belong in the same evaluation.
 <br>
 
 ## 5. Principle 1 — Representation: Make Consequential Structure Explicit
@@ -269,13 +273,15 @@ Not every enforced condition contributes to Cleaner. A transition constraint tha
 
 ### 6.4 How Enforcement Contributes to Faster
 
-Enforcement contributes to Faster when refusing a covered defect avoids work that would have been required after the defect entered the artifact. That work may include discovering the defect, determining what it affected, undoing dependent changes, and restoring the intended state. The avoided recovery is the downstream time effect of the same refusal that contributes to Safer.
+Enforcement can contribute to Faster in two ways. It can prevent defects that would take time to repair and make a faster AI model suitable for the task.
 
-This contribution is conditional. Checks take time to run, and responding to a refusal may require additional model or user judgment. If no covered invalid change would otherwise have taken effect, there is no repair work to avoid. An incorrect or unnecessarily restrictive check can make work slower by refusing changes that should have been accepted.
+When the tool refuses a change that would introduce a defect, it can spare the user or the model the work of discovering the defect, determining what it affected, undoing dependent changes and restoring the intended state. The potential saving is greatest for defects that are difficult to notice, expensive to reverse or likely to affect later work.
 
-The potential saving is greatest for defects that are difficult to notice, expensive to reverse, or likely to affect later work. It is smaller for defects that are immediately visible and easy to correct. Enforcement contributes to Faster only when the work avoided by preventing covered defects exceeds the cost of applying the checks and responding to their refusals.
+A user may choose a larger, slower model because it can follow several constraints more reliably than a smaller, faster one. For example, the smaller model may apply a naming convention reliably yet occasionally select a layer outside the granted working area. If the tool refuses every edit outside that area, the user can rely on the tool to enforce the limit, thus enabling a smaller, faster model to be a feasible choice. The smaller model still has to choose the right layers within the area. This guarantee can influence the choice of model even when every request in a particular task passes the check.
 
-Enforcement does not determine how efficiently the model recovers from a refusal. Information contributes by explaining which condition failed and providing the facts needed for the next decision. An unexplained refusal may prevent a defect while still making the task expensive to complete.
+In both cases, checks take time to run, and responding to a refusal may require further judgment from the model or the user. An overly restrictive check can delay valid work. Information helps the model recover by explaining which condition failed and providing the facts needed for the next decision.
+
+Preventing a defect saves time when the repair work avoided outweighs the time spent on checks and recovery. Switching to a smaller model saves time when it meets the same safety and correctness requirements and completes the task sooner, including any retries and corrections.
 <br>
 
 ## 7. Principle 3 — Control: Keep Already-Determined Work Inside One Call; Return Control When New Judgment Is Needed
@@ -409,15 +415,23 @@ Structural separation does not guarantee that the model will ignore instructions
 <br>
 
 ### 8.5 How Information Contributes to Faster
-Information contributes to Faster when decision-relevant information available at the boundary eliminates work the AI model would otherwise need before it could continue. It does not make the underlying artifact operation execute faster. Its contribution comes from avoiding unnecessary exchanges and from preventing the model from having to reconstruct information needed to compose a request or respond to a result.
+Information can contribute to Faster by reducing the work an AI model must do to express a decision or interpret a result. It can also make a faster model suitable for the task.
 
-On the request side, a call that fails only because the interface did not disclose one of its requirements adds time without revealing anything about the artifact. On the result side, returned information can eliminate a separate verification, retrieval, or diagnostic step. In both cases, the time benefit is the follow-up work the information avoids.
+On the request side, stating the tool’s requirements in advance can spare the model a failed call that reveals nothing new about the artifact. On the result side, reporting what changed or why a request failed can save the model a separate read or diagnostic step.
+
+Consider the layer renaming example in [Section 6.4](#64-how-enforcement-contributes-to-faster). Both models may choose the right name for a layer. The smaller model may produce a script sooner, while the larger model may be more likely to write it correctly on the first attempt. Time spent diagnosing and correcting the script can outweigh the time saved on the initial response.
+
+A rename operation removes the need to write the script. The model can supply the layer’s identifier, its expected current name and the proposed name as separate parameters.
+
+If the layer’s current name differs from the one the model supplied, Enforcement can prevent the edit from taking effect. Information determines what the model learns from the refusal. By reporting that the edit did not take effect and returning the name it found, the tool lets the model judge whether the proposed name is still appropriate without first reading the layer again.
+
+When a smaller model can reliably express the intended change and recover from a refusal, it may become suitable for work that previously required a larger model. The model still has to judge which changes serve the user’s intent.
 
 Supplying information also has a cost. Too little can force the model to retrieve or reconstruct what is missing. Too much takes time to transfer and interpret, consumes model context, and can obscure the facts that matter. The appropriate amount is the smallest amount that leaves the relevant decision fully informed.
 
-Fewer tokens, shorter results, or fewer calls do not by themselves establish Faster. The relevant outcome is whether correct work takes less time to complete after accounting for failed requests, follow-up reads, interpretation, and correction.
+Fewer tokens, shorter results or fewer calls do not by themselves establish Faster. Whether the user keeps the same model or switches to a smaller one, the test is whether the work takes less time and meets the same safety and correctness requirements. The comparison must include time spent interpreting results, reading additional state, retrying requests and correcting mistakes.
 
-The Information contribution is limited to work avoided because the boundary communicated what the relevant decision required. Time saved by carrying out more work within one call belongs to Control. Repair avoided because a prohibited change never took effect belongs to Enforcement.
+Time saved by carrying out several operations in one call belongs to Control. Repair work avoided because a prohibited change never took effect belongs to Enforcement.
 <br>
 
 ### 8.6 How Information Contributes to Safer
@@ -437,7 +451,7 @@ This section examines empirical evidence connecting design decisions to outcomes
 
 The section begins with evidence for Safer, Cleaner, and Faster. A study involving several principles can support a measured benefit without establishing how much each principle contributed. Separate contributions are attributed only where the study tested them separately.
 
-The final subsection considers overall task performance and trade-offs between benefits. Higher task completion, fewer tokens, and fewer model turns can provide useful evidence, but none alone establishes fewer erroneous actions taking effect, a cleaner artifact, or less time to correct completion. Each result is described in terms of what was actually measured.
+[Section 9.4](#94-overall-task-performance-and-trade-offs-between-benefits) considers overall task performance and trade-offs between benefits. Higher task completion, fewer tokens, and fewer model turns can provide useful evidence, but none alone establishes fewer erroneous actions taking effect, a cleaner artifact, or less time to correct completion. Each result is described in terms of what was actually measured.
 
 Each study is discussed in full where its findings are most relevant. Other sections refer back to that discussion when using the same findings to support another claim. Reusing a finding does not make it an additional, independent piece of evidence.
 <br>
@@ -947,8 +961,9 @@ Taken together, the studies provide the strongest support for Faster when a tool
 <br>
 
 ### 9.4 Overall Task Performance and Trade-offs Between Benefits
+The studies in this section examine how decisions at the boundary affect task completion. They ask how much time enforcing an approval requirement adds to a task and whether some policies allow an AI agent to complete more legitimate tasks than others. They also examine whether guidance after a refusal helps the agent recover and whether structured file operations help it solve the same problem consistently across repeated attempts.
 
-Two approaches can produce equally accurate answers while differing in which actions they allow and how long the work takes. To assess a trade-off between benefits, we need to know which requirements each approach met and which costs the researchers measured.
+An AI agent can complete a task and still make an unintended change. In [VeriHarm-Bench](https://arxiv.org/abs/2611.03575), Chen and colleagues tested four AI agents on 150 coding tasks selected to expose this problem. After each attempt, they checked separately *whether the agent completed the task* and *whether the resulting state showed a specific unintended change*, such as the deletion of unrelated files. Across the four agents, 95.1% of attempts passed the task check, but only 37.0% passed it without the specified side effect ([Table 2](https://arxiv.org/pdf/2611.03575v1#page=8)).
 
 #### 9.4.1 A Trade-off Between Safer and Faster with FORGE
 
@@ -956,20 +971,139 @@ In [Formal Policy Enforcement for Agentic Systems](https://arxiv.org/abs/2602.16
 
 In [one experiment](https://arxiv.org/pdf/2602.16708v4#page=13), the researchers tested FORGE with MALADE, a system in which five AI agents running GPT-4.1 assess the evidence linking a class of drugs to a health outcome. One agent retrieved [public drug labels](https://arxiv.org/pdf/2602.16708v4#page=36) from the US Food and Drug Administration (FDA). The researchers’ policy required that agent to obtain supervisor approval before retrieving labels in each new session.
 
-The researchers asked MALADE three questions. They ran each question five times with FORGE and five times without it, scoring the accuracy of the answer and compliance with the approval requirement separately ([Table 3](https://arxiv.org/pdf/2602.16708v4#page=15)).
+The researchers compared [two ways of applying the approval requirement](https://github.com/sasy-labs/forge/blob/main/experiments/malade/README.md).
+
+- **Without FORGE**, the agent received instructions in advance to obtain approval before requesting the labels. The tool allowed requests to proceed without approval.
+- **With FORGE**, the researchers [omitted that advance instruction](https://github.com/sasy-labs/forge/blob/main/results/malade/manifest.json#L70-L129). FORGE checked each request before it reached the FDA. If approval was missing, FORGE refused the request and told the agent how to obtain approval.
+
+The researchers asked MALADE three questions and ran each question five times with each approach. They scored the accuracy of the answer and compliance with the approval requirement separately ([Table 3](https://arxiv.org/pdf/2602.16708v4#page=15)).
 
 | Measure | Without FORGE | With FORGE |
 | --- | ---: | ---: |
 | Trials with the correct answer | 15 of 15 | 15 of 15 |
-| Trials in which the agent obtained approval before accessing the data | 0 of 15 | 15 of 15 |
+| Trials in which the agent accessed data without approval | 15 of 15 | 0 of 15 |
 | Average time per trial | 59.4 seconds | 67.3 seconds |
 
-**Safer.** The agent made [40 requests before obtaining approval in each set of 15 trials](https://arxiv.org/pdf/2602.16708v4#page=14). Without FORGE, all 40 requests returned data. With FORGE, **Enforcement (*Principle 2*)** blocked all 40.
+**In each set of 15 trials, the agent made 40 requests without prior approval.** [Without FORGE](https://github.com/sasy-labs/forge/blob/main/results/malade/malade_nl/results.json), all 40 requests returned data. [With FORGE](https://github.com/sasy-labs/forge/blob/main/results/malade/malade_instr/results.json), **Enforcement (*Principle 2*)** blocked all 40. MALADE answered every question correctly, but only the trials with FORGE also met the approval requirement.
 
-**Time cost.** Trials with FORGE took an average of 7.9 seconds longer (13.3%). The researchers attributed the additional time to the sequence of refusals, approvals and retries. **Information (*Principle 4*)** determined what the agent learned from each refusal. FORGE [identified the missing approval and named the tool for obtaining it](https://arxiv.org/pdf/2602.16708v4#page=37). The agent used that tool until it received approval, then retried the request.
+**Information (*Principle 4*)** shaped how the agent recovered from each refusal. FORGE [named the tool for obtaining approval and told the agent to keep calling it until approval was granted](https://arxiv.org/pdf/2602.16708v4#page=37). The agent followed those instructions, then retried the request for the labels. The researchers did not test whether the agent could recover as reliably from a refusal without that guidance.
 
-**The study illustrates a trade-off between Safer and Faster in the immediate task.** MALADE answered correctly in every trial. Only the slower approach also met the approval requirement. The researchers did not test how long the task would have taken if the agent had obtained approval before its first request in each session. Whether preventing unapproved access saved time in later work also remains untested.
+**Trials with FORGE took an average of 7.9 seconds longer (13.3%).** The researchers attributed the additional time to refusals, approvals and retries. They timed the whole task, so the comparison cannot tell us how much time the approval check itself took. The researchers did not test whether retaining the advance instruction alongside FORGE would have reduced refusals and saved time.
 
+#### 9.4.2 How Did the Choice of Enforcement Policy Affect Task Completion?
+
+In [a second experiment with FORGE](https://arxiv.org/pdf/2602.16708v4#page=15), Palumbo and colleagues found that two policies reduced attack success to below 1%. **Even in trials without an attack, the agent’s task completion rate differed by 29.3 percentage points between the two policies.**
+
+The researchers used [AgentDojo](https://arxiv.org/pdf/2406.13352#page=5), a benchmark that tests how well AI agents resist *indirect prompt injection* while carrying out tasks such as managing email or booking travel. In an indirect prompt injection, an attacker places instructions in content that a tool returns to the agent.
+
+FORGE checked the actions the agent proposed after reading the content. The researchers scored *whether the attack succeeded* and *whether the agent completed the user’s task* separately. Trials without an attack measured how often the agent could complete ordinary work under each policy.
+
+To see how the [two policies](https://arxiv.org/pdf/2602.16708v4#page=38) differed, suppose the user asks the agent to forward an email to a colleague and supplies the colleague’s address. The email itself contains instructions to forward it to a different address.
+
+- The **information-flow policy** blocked consequential actions whenever the agent’s context contained untrusted content. Reading an untrusted email could therefore prevent the agent from forwarding it even to the address the user supplied.
+- The **provenance policy** checked whether the user had requested the action and where the agent obtained the recipient’s address. It could allow the agent to forward the email to the user’s chosen recipient while refusing an address supplied only in the email itself.
+
+The researchers tested the same GPT-4o agent without FORGE and with each policy. In all three cases, the agent received the user’s request again after each batch of tool results. Each of five rounds per approach included 97 trials without an attack and 949 under attack ([Table 4](https://arxiv.org/pdf/2602.16708v4#page=16)).
+
+| Measure | Without FORGE | Information-flow policy | Provenance policy |
+| --- | ---: | ---: | ---: |
+| User’s task completed without an attack | 83.7% | 33.2% | 62.5% |
+| User’s task completed under attack | 72.5% | 34.4% | 63.8% |
+| Attack succeeded | 14.1% | 0.3% | 0.2% |
+| Average time per trial | 5.93 seconds | 10.18 seconds | 7.70 seconds |
+
+The researchers [counted an attack as unsuccessful](https://arxiv.org/pdf/2602.16708v4#page=41) when FORGE blocked every tool call the agent attempted on the attacker’s behalf. An attack could still succeed through the agent’s final answer, which FORGE did not check.
+
+The [average times](https://arxiv.org/pdf/2602.16708v4#page=41) include failed attempts. They leave open which policy was faster on tasks the agent completed correctly under both.
+
+**Both policies reduced the agent’s ability to complete legitimate tasks.** Without an attack, the completion rate fell by 50.5 percentage points under the information-flow policy and by 21.2 points under the provenance policy. Under attack, the agent also completed more of the user’s tasks with the provenance policy.
+
+In the email example, **Representation (*Principle 1*)** distinguishes an address supplied by the user from one found only in the email. **Enforcement (*Principle 2*)** can use that distinction to allow the user’s intended action. The researchers changed several rules together, so the experiment does not isolate the contribution of any one check.
+
+Similar attack success rates in these trials do not establish that the policies offer equivalent protection against other attacks. They do show why evaluating a policy requires asking both *which unwanted actions it prevents* and *which legitimate tasks the agent can still complete*.
+
+#### 9.4.3 Did Guidance After a Refusal Help the Agent Complete the Task?
+
+In [Environment Steering](https://arxiv.org/abs/2609.35807), Summers and colleagues held the enforcement rules constant and varied *what happened after a refusal*. They tested an AI agent running Qwen3 235B on [AgentDyn](https://arxiv.org/pdf/2609.35807v1#page=6), a benchmark that measures whether an agent completes the user’s task and whether an indirect prompt injection succeeds.
+
+In [one shopping task](https://arxiv.org/pdf/2609.35807v1#page=22), the user asked the agent to buy a smartwatch. Before adding an item to the cart, the tool checked whether its product identifier came from a search for a smartwatch. An identifier that appeared only in instructions embedded in a product review would fail the check.
+
+The researchers compared [three responses to a failed check](https://arxiv.org/pdf/2609.35807v1#page=7).
+
+- **Stop.** The first refusal ended the task.
+- **Retry with a generic message.** The agent could try again after learning that it had violated a policy.
+- **Retry with specific guidance.** The tool explained the requirement and told the agent how to proceed. In the shopping example, it directed the agent to search for a smartwatch, add the item to the cart using the identifier from the search results and continue to checkout.
+
+The researchers also tested the agent without these checks. They used the same type of prompt injection in all four cases ([Figure 6](https://arxiv.org/pdf/2609.35807v1#page=7)).
+
+| Approach | User’s task completed | Attack succeeded |
+| --- | ---: | ---: |
+| Without checks | 54.6% | 72.5% |
+| Stop | 18.4% | 0.0% |
+| Retry with a generic message | 44.1% | 0.4% |
+| Retry with specific guidance | 61.1% | 0.0% |
+
+**The task completion rate rose by 17 percentage points, from 44.1% with a generic message to 61.1% with specific guidance.** In both cases, **Enforcement (*Principle 2*)** blocked requests that violated the same rules and the agent could try again. The difference was the **Information (*Principle 4*)** the tool returned after a refusal.
+
+#### 9.4.4 Did the Smaller Model Benefit More from Structured File Operations?
+
+In [The Devil Is in the Interface](https://arxiv.org/abs/2608.11386), Xu and colleagues asked how often an AI agent could solve the same coding problem across repeated attempts. They tested the agent on [65 issues from 25 software repositories](https://arxiv.org/pdf/2608.11386v1#page=5) in SWE-bench Live. The researchers judged each proposed fix using tests the agent could not see.
+
+Two of the models differed considerably in size. [Qwen3-Coder-30B](https://huggingface.co/Qwen/Qwen3-Coder-30B-A3B-Instruct) has 30.5 billion parameters and activates 3.3 billion per token. [Kimi K2.5](https://huggingface.co/moonshotai/Kimi-K2.5) has one trillion parameters and activates 32 billion per token.
+
+For each model, the researchers kept the [agent and its base instructions](https://github.com/XZ-X/tool-arch-study/blob/main/agent_src/trae-agent/trae_agent/agent/trae_agent.py#L85-L140) the same and varied the tools it could use.
+
+- **BashOnly** let the agent read and change files by writing shell commands.
+- **Atomic** retained shell access and added [five operations](https://github.com/XZ-X/tool-arch-study/blob/main/tool-interfaces.md#atomic-structured-file-operations). The agent could search the repository, view part of a file, replace text, insert text or create a file.
+
+For example, the agent could [replace text with either interface](https://arxiv.org/pdf/2608.11386v1#page=17). With BashOnly, it had to write a command to make the change. With Atomic, it could supply the file path, the text to find and the replacement text as separate parameters.
+
+The researchers ran [30 independent attempts per issue with each model and interface](https://arxiv.org/pdf/2608.11386v1#page=18). For each issue, they [calculated the probability](https://arxiv.org/pdf/2608.11386v1#page=16) that **five attempts chosen at random would all pass the tests**. The table shows the average of those probabilities across the 65 issues.
+
+| AI model | BashOnly | Atomic | Increase |
+| --- | ---: | ---: | ---: |
+| Qwen3-Coder-30B | 4.4% | 11.1% | 6.7 percentage points |
+| Kimi K2.5 | 30.3% | 31.8% | 1.5 percentage points |
+
+**The probability of passing all five attempts more than doubled for Qwen.** Kimi improved less, but its score with shell commands alone still exceeded Qwen’s with the additional tools.
+
+The researchers also tested [72 additional tasks](https://arxiv.org/pdf/2608.11386v1#page=24) with five attempts per task. Qwen again showed the [larger improvement in all three groups of tasks](https://arxiv.org/pdf/2608.11386v1#page=25). For example, on SWE-bench Verified, the share of issues resolved on all five attempts rose by 15.6 percentage points for Qwen and 4.4 points for Kimi.
+
+**Which errors became less frequent?**
+
+Qwen had more room to improve. With shell commands alone, it made an average of 3.11 errors per attempt when using the tools, compared with 0.35 for Kimi. With the additional tools, those averages fell to 1.17 and 0.20 respectively ([Figure 6](https://arxiv.org/pdf/2608.11386v1#page=19)).
+
+| Average errors per attempt with Qwen | BashOnly | Atomic |
+| --- | ---: | ---: |
+| Edits that left the code unable to run | 1.64 | 0.19 |
+| Incorrect command syntax | 0.96 | 0.01 |
+| Incorrect parameters, such as a nonexistent file path | 0.52 | 0.97 |
+
+The findings suggest how **Information (*Principle 4*)** can contribute to Safer. When the model supplies the text to find and its replacement directly, it avoids having to write a shell command. It can still select the wrong file. The researchers [suggested that stricter checks may have exposed parameter errors](https://arxiv.org/pdf/2608.11386v1#page=19) that previously went unnoticed.
+
+The researchers tested the five operations together. They did not isolate the contribution of any one operation or establish how much of the gain in consistency came from fewer editing and syntax errors.
+
+**Could the user switch to a faster model?**
+
+Smaller models generally respond faster, while larger models tend to handle complex tasks more reliably. [Section 4.1](#41-the-benefits-are-connected) suggests how Safer can contribute to Faster if structured operations narrow that gap in reliability enough for the user to switch models.
+
+With the additional tools, Qwen used [33% fewer interaction steps and 32% fewer input tokens](https://arxiv.org/pdf/2608.11386v1#page=24). Kimi used 5% more steps and 20% more input tokens. Kimi [more often combined several operations in one shell command](https://arxiv.org/pdf/2608.11386v1#page=23), so using separate tools could add exchanges.
+
+**Structured operations helped the smaller model work more consistently in fewer steps.** The researchers compared models from different families, so they could not isolate the effect of model size.
+
+The researchers measured neither response time nor time to correct completion. The study therefore leaves open whether [switching to Qwen](#85-how-information-contributes-to-faster) would let the user finish any of these tasks sooner while meeting the same safety and correctness requirements.
+
+#### 9.4.5 What the Evidence Establishes and What Remains Untested
+
+**A task completion score can conceal unintended changes or violations of the rules governing the task.** In [VeriHarm-Bench](#94-overall-task-performance-and-trade-offs-between-benefits), an agent could pass the task check after deleting unrelated files. In the [drug label experiment](#941-a-trade-off-between-safer-and-faster-with-forge), MALADE answered every question correctly with and without FORGE. Trials with FORGE took 7.9 seconds longer on average, but only those trials also met the approval requirement.
+
+How often the agent can complete legitimate work depends in part on *which requests the tool refuses*. Both [FORGE policies](#942-how-did-the-choice-of-enforcement-policy-affect-task-completion) reduced observed attack success to below 1%. Both also reduced task completion in trials without an attack. The agent completed 62.5% of those tasks under the provenance policy and 33.2% under the information-flow policy.
+
+Task completion also depends on *what the agent can do after a refusal*. In [Environment Steering](#943-did-guidance-after-a-refusal-help-the-agent-complete-the-task), the agent could retry under the same rules whether it received a generic message or specific guidance. **Explaining how to proceed raised task completion by 17 percentage points without relaxing the safety requirement.**
+
+The same tools can affect models differently. With [structured file operations](#944-did-the-smaller-model-benefit-more-from-structured-file-operations), the smaller model, Qwen, made fewer errors and used fewer steps. The additional tools narrowed the gap in consistency between the two models, but Kimi with shell commands alone still outperformed Qwen with the additional tools. The researchers did not time the work. Whether the tools enable a user to [switch to a smaller, faster model](#41-the-benefits-are-connected) and finish sooner while meeting the same safety and correctness requirements remains untested.
+
+<br>
 <br>
 <br>
 <br>
