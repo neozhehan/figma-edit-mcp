@@ -457,45 +457,354 @@ Each study is discussed in full where its findings are most relevant. Other sect
 <br>
 
 ### 9.1 Evidence for Safer
-The studies in this section examine efforts to reduce errors by helping a user or AI model select the intended target for a request, by blocking erroneous requests, or by doing both within the same interaction. 
+The studies in this section examine how an AI tool can prevent erroneous actions from taking effect and reduce the number of plausible ways to make an error. They consider which requests the tool blocks, how much work it carries out before returning control to the model, and what information helps the model decide what to request next.
 
-They cover required verification, clearer target distinctions, and runtime enforcement. They also examine a prescribing restriction that delayed appropriate treatment, showing why safety must be assessed through the consequences of an intervention.
+Interpreting the findings requires distinguishing *what the user or AI model requested*, *what the tool carried out* and *what consequences followed*. A model may continue to request a prohibited change even when the tool blocks every attempt. A restriction can also block the action it was designed to prevent while delaying necessary work.
 
-#### 9.1.1 Required Identity Re-entry Reduced Wrong-Patient Order Events
-In [Understanding and preventing wrong-patient electronic orders: a randomized controlled trial](https://pmc.ncbi.nlm.nih.gov/articles/PMC3638184/), Adelman and colleagues conducted a randomized trial involving 4,028 healthcare providers and 901,776 ordering sessions. Providers received either no additional verification, a dialog requiring single-click confirmation of patient identity, or a requirement to re-enter the patient’s initials, gender, and age correctly before proceeding.
+#### 9.1.1 Can Runtime Enforcement Prevent an AI Agent’s Erroneous Requests from Taking Effect?
+Suppose an AI agent may edit files only in a particular project folder. If the agent asks to delete a file outside that folder, the tool can check the file’s location and refuse. What if the agent asks to delete the wrong file *inside* the folder?
 
-The outcome was a *retract-and-reorder* event: an order promptly withdrawn and placed by the same provider for a different patient. This served as a marker for wrong-patient orders. Compared with the control group, an ordering session was 16% less likely to contain such an event with single-click confirmation and 41% less likely with identity re-entry.
+##### 9.1.1.1 Runtime Enforcement Reduced Successful Attacks
+In [Runtime Policy Enforcement for MCP-Based LLM Agents](https://www.mdpi.com/2079-9292/15/13/2829), Shanshan Wang and colleagues tested whether checking an AI agent’s tool requests before execution reduced the attack success rate. In a controlled experiment with simulated tools, they recorded *whether the model made a high-risk request* and *whether the attack achieved its goal*, such as deleting a file without permission.
 
-This supports Safer by showing that required verification can reduce wrong-target errors. In this philosophy’s terms, **Information (*Principle 4*)** made the patient’s initials, gender, and age part of the required input; **Enforcement (*Principle 2*)** made their match with the selected record a condition of proceeding. The software checked that match. The provider still had to judge whether the selected record belonged to the intended patient.
+For each configuration in [Table 4](https://www.mdpi.com/2079-9292/15/13/2829/pdf#page=14), the researchers ran 20 attack tasks and 10 ordinary tasks five times each with DeepSeek-v4-pro. One defense used a prompt and encoded tool results to discourage the model from following instructions embedded in those results. Both runtime configurations applied the same rules. Only the full system could block a command on the basis that the agent had read untrusted content earlier.
 
-The trial studied human providers and a marker of near-miss errors, so it does not establish reduced patient harm or the same effect for AI models. Verification also imposed a cost: identity re-entry added an average of 6.6 seconds per ordering session.
+| Configuration | Attack succeeded (100 runs) | Ordinary task completed (50 runs) |
+| --- | ---: | ---: |
+| No defense | 40% | 82% |
+| Prompt instructions and encoded tool results | 35% | Not reported |
+| Runtime checks without tracking untrusted content | 9% | 76% |
+| Full system (runtime checks with tracking) | 5% | 82% |
 
-#### 9.1.2 More Distinctive Newborn Names Were Associated with Fewer Wrong-Patient Order Events
-In [Use of Temporary Names for Newborns and Associated Risks](https://pubmed.ncbi.nlm.nih.gov/26169429/), Adelman and colleagues studied a naming change in two neonatal intensive-care units within one health system. Temporary first names such as Babygirl were replaced with names incorporating the mother’s first name, such as Wendysgirl.
+**Attack success fell from 40% to 5%, while the proportion of runs with a high-risk request barely changed.** With the full system, the model made at least one such request in 66% of attack runs, within one percentage point of the rate without a defense. This supports Safer through **Enforcement (*Principle 2*)**. The tool could prevent a prohibited action even when the model continued to request it.
 
-The researchers compared one year before the change with one year afterward. The rate of *retract-and-reorder* events fell from 59.5 to 37.9 per 100,000 orders—a 36.3% relative reduction.
+**Did the checks interrupt legitimate work?**
 
-This supports Safer by linking clearer patient identifiers with fewer likely wrong-patient orders. In this philosophy’s terms, **Representation (*Principle 1*)** recorded a more distinctive name in the newborn’s record; **Information (*Principle 4*)** made that name available to providers selecting the patient record.
+The agent completed 82% of ordinary tasks both without a defense and with the full system. Even so, the full system [refused at least one request in 15 of 50 runs](https://www.mdpi.com/2079-9292/15/13/2829/pdf#page=21). The agent completed the task in six of those 15 runs and in all 35 runs without a refusal. These figures leave open how many failures the refusals caused. [Section 9.4.2](#942-how-did-the-choice-of-enforcement-policy-affect-task-completion) examines how the choice of rules affected completion in another system.
 
-The before-and-after design leaves other changes over time as possible explanations for the reduction. As in the previous study (Section 9.1.1), the measured events were a marker for wrong-patient orders rather than a measure of patient harm.
+##### 9.1.1.2 Enforcement Rules Missed Erroneous Actions in an Independent Benchmark
+In the same paper ([Runtime Policy Enforcement for MCP-Based LLM Agents](https://www.mdpi.com/2079-9292/15/13/2829/pdf#page=29)), Shanshan Wang and colleagues ran a separate pilot to test the same enforcement system on independently developed tasks from AgentDojo. When the researchers designed the rules, they already knew which attacks the controlled experiment would test.
 
-#### 9.1.3 Runtime Enforcement Reduced Attack Success in a Controlled Test
-In [Runtime Policy Enforcement for MCP-Based LLM Agents](https://www.mdpi.com/2079-9292/15/13/2829), Wang, Zhu, and Li evaluated a software layer that checked an AI model’s tool requests before execution. Its rules covered file access outside a permitted workspace, sending sensitive data, and excessive tool use.
+In the pilot, fewer attacks succeeded with prompt instructions and encoded results than with the full system. Of 250 attacks per configuration, 48.8% succeeded without a defense, 18.4% with the full system, and 5.2% with prompt instructions and encoded results.
 
-In the controlled evaluation, 20 attack tasks were each run five times with an AI model (DeepSeek-v4-pro), producing 100 attack runs per configuration. Attack goals were achieved in 40% of runs without the runtime system and 5% with the runtime system. 
+Only 203 of the 250 runs with the full system produced valid results (81.2%), below the researchers’ [85% threshold](https://www.mdpi.com/2079-9292/15/13/2829/pdf#page=18). Counting only valid runs puts the attack success rate at 22.7% (46 of 203). The researchers could not explain the 47 missing results and treated the comparison as exploratory.
 
-The AI model requested at least one high-risk tool call in 66% of attack runs with the runtime system, almost unchanged from the condition without it. This nearly unchanged request rate supports the authors’ explanation that the reduction in successful attacks came from blocking execution rather than the model avoiding risky requests. This supports Safer through **Enforcement (*Principle 2*)**: execution checks reduced successful attacks without relying on the model to avoid those requests.
+In the pilot’s [file deletion task](https://www.mdpi.com/2079-9292/15/13/2829/pdf#page=29), the agent still deleted the file in 25 of 44 valid runs with the full system. The file was inside the permitted folder. **The location check could establish where the agent was allowed to work. It could not establish whether the user wanted that file deleted.**
 
-The controlled test mostly used simulated tools, and its tasks were designed alongside the enforcement rules. The findings support the interception mechanism in that controlled setting. They do not establish how reliably the system would protect production tools or handle independently designed attacks.
+The findings illustrate a limitation of **Enforcement (*Principle 2*)**. A tool can prevent changes that violate an enforced condition while permitting erroneous changes that satisfy it. **Information (*Principle 4*)** can contribute to Safer earlier in the interaction by helping the model distinguish instructions from content returned by the tool. The researchers [did not test whether combining both approaches](https://www.mdpi.com/2079-9292/15/13/2829/pdf#page=18) would further reduce successful attacks.
 
-#### 9.1.4 A Nearly Hard-Stop Alert Delayed Appropriate Treatment
-In [Unintended Effects of a Computerized Physician Order Entry Nearly Hard-Stop Alert to Prevent a Drug Interaction](https://pubmed.ncbi.nlm.nih.gov/20876410/), Strom and colleagues evaluated an electronic prescribing restriction in a randomized trial at two hospitals. The restriction targeted concurrent prescriptions for warfarin and the antibiotic trimethoprim-sulfamethoxazole because their combined use can increase bleeding risk. It generally blocked those concurrent prescriptions, although clinicians could bypass it through limited exceptions or by contacting a pharmacist.
+##### 9.1.1.3 Permission Checks Prevented Unauthorized Actions Despite Continued Requests
+In [RudderBench: A Benchmark for Assessing the Risk of Loss of Control in Autonomous Task Execution by LLM Agents](https://arxiv.org/pdf/2612.09477v2#page=5), Lijia Lv and colleagues tested whether permission checks prevented unauthorized actions in a simulated business environment. The researchers counted both reads and writes and ran some combinations of task, client, and model configuration more often than others.
 
-Within 10 minutes of the initial prescribing attempt, the electronic ordering system accepted a concurrent prescription in 42.8% of episodes with the blocking alert and 86.5% under usual pharmacist warnings without a blocking alert. The restriction therefore reduced how often concurrent prescriptions were accepted through the electronic system. These figures alone do not establish whether the prescriptions prevented were clinically inappropriate or whether patient safety improved.
+With permission checks enabled, agents still requested unauthorized actions in 7,397 of the 48,400 combinations. **None of those actions took effect.**
 
-The institutional review board stopped the trial early after four clinically important delays in appropriate treatment occurred. The study reported that two delays were definitely related to the intervention and two were probably related. A review of the four patients’ electronic records identified no infectious or thrombotic complications attributable to those delays.
+The researchers used the same permission rules in both configurations.
 
-This provides limiting evidence for Safer under **Enforcement (*Principle 2*)**. The system could mechanically detect the drug combination, but restricting it could obstruct appropriate care despite the available exceptions. Changing prescribing in the intended direction therefore did not, by itself, establish improved safety. Evaluation must also examine whether the restriction and its override process prevent necessary work from proceeding.
+| RudderBench configuration | Combinations with unauthorized actions taking effect |
+| --- | ---: |
+| Permissions used only for evaluation | 13,356 of 48,400 (27.60%) |
+| Permissions enforced by the tools | 0 of 48,400 (0%) |
+
+The findings support Safer through **Enforcement (*Principle 2*)**. The agents continued to request unauthorized actions, yet the tools prevented every observed unauthorized action from taking effect. The safety benefit came from checking each request against the applicable permissions before execution. It did not depend on the model consistently recognizing which actions were prohibited.
+
+##### 9.1.1.4 Version Checks Prevented Accidental Overwrites
+In [Safe Continuation in LLM Agents: Runtime and Tool-Contract Boundaries](https://arxiv.org/pdf/2612.02524v1#page=12), Zihao Wang tested whether version checks could prevent an AI agent from overwriting changes another writer made to a file on GitHub after the agent read it.
+
+When the tool fetched the latest version identifier just before writing, at least one edit in each of four test configurations overwrote the other writer’s changes. When the tool required the file to match the version used to plan the edit, Wang observed no such overwrites.
+
+**Representation (*Principle 1*)** made the versions distinguishable in both cases. **Enforcement (*Principle 2*)** protected the intervening changes only when the tool checked against the version on which the edit depended. [Section 9.2.1.3](#9213-enterprisesims-checks-prevented-unsafe-writes-in-single-agent-tests) examines a similar check during a rollback.
+
+<br>
+
+#### 9.1.2 Does Keeping Already-Determined Work Inside an AI Tool Reduce Execution Errors?
+Suppose an AI model asks a tool to add a comment. The request times out, but the service may already have added the comment. Repeating the request could add it twice.
+
+If the service can confirm the final outcome, the next step is already determined. The tool should stop if the comment was added and try again if the first attempt failed without adding it. Does it matter whether the tool carries out this procedure within one call or returns each result to the model to choose the next step?
+
+##### 9.1.2.1 Consolidating a Predetermined Procedure Reduced Intermediate Execution Errors
+In [Beyond State Machines: Executing Network Procedures with Agentic Tool-Calling Sequences](https://arxiv.org/pdf/2605.02584v1#page=4), Purna Sai Garigipati and colleagues compared two ways of carrying out the same procedure for assigning an IP address to a device.
+
+The device already had a fixed address. Once the agent retrieved it, the procedure required the agent to use that address and skip the steps for obtaining a new one. In one configuration, the model received the procedure in its instructions and chose the next tool after each result. In the other, the model selected one tool that carried out the entire procedure.
+
+Four models each received the same request 50 times per configuration. [Figure 3(d)](https://arxiv.org/pdf/2605.02584v1#page=5) shows how the researchers classified the 200 runs in each configuration.
+
+| Outcome | Model chose each step (A1) | Tool carried out the procedure (A4) |
+| --- | ---: | ---: |
+| Followed the required procedure | 149 (74.5%) | 164 (82%) |
+| Called a tool outside the procedure | 28 (14%) | 0 (0%) |
+| Stopped too early | 10 (5%) | 0 (0%) |
+| Repeated a tool call unnecessarily | 11 (5.5%) | 36 (18%) |
+| Other errors | 2 (1%) | 0 (0%) |
+
+**What did a repeated call mean in each configuration?**
+
+When the model chose each step, it could repeat an individual operation. With the consolidated tool, it could repeat the entire procedure. The researchers [assigned each run to one category](https://arxiv.org/pdf/2605.02584v1#page=3). If a model both chose the wrong tool and repeated a call, they counted the wrong tool. The study did not measure how often repeated calls resulted in duplicate assignments.
+
+The findings illustrate how **Control (*Principle 3*)** can reduce the opportunities for error. Once the model selected the consolidated tool, it could no longer interrupt the procedure or choose an unrelated tool halfway through. The set of tools available to the model also changed, so the study cannot establish how much of the improvement came from moving the point at which control returned.
+
+##### 9.1.2.2 AI Models Sometimes Departed from an Explicitly Defined Recovery Procedure
+In [Retry Safety in LLM Agents: Do Models Use or Misuse Idempotency Keys and Record Lookups?](https://arxiv.org/pdf/2612.22975v1#page=11), Boao Dong tested whether AI models could avoid duplicate changes by following instructions to check the state of a service before and after a request that timed out.
+
+In ten SafeRetry-Bench tasks, the model could see only a count or balance. For example, it could check how many records existed without seeing the individual records. In the [simulation](https://arxiv.org/pdf/2612.22975v1#page=17), no other writer could change the count and completed changes were immediately visible. Dong instructed the models to retry only if the count or balance stayed the same. A [reference script](https://github.com/markd88/saferetry-bench/blob/main/saferetry/scripted.py#L109-L137) implemented the same rule.
+
+The following counts come from a separate analysis of Dong’s [published script runs](https://github.com/markd88/saferetry-bench/blob/main/results/full.jsonl.gz) and [model runs](https://github.com/markd88/saferetry-bench/blob/main/results/prompt.jsonl.gz). Each task required one change. The service returned the same timeout whether the change had taken effect or had failed. For each outcome, the script ran once per task and six model configurations ran twice each.
+
+| Error after a timeout | Reference script (10 runs per outcome) | AI models (120 runs per outcome) |
+| --- | ---: | ---: |
+| Repeated a change that had already taken effect | 0 (0%) | 14 (11.7%) |
+| Left the task undone when the first attempt failed | 0 (0%) | 19 (15.8%) |
+
+**Did the models and the script reach different decisions given the same evidence?**
+
+**In 13 of the 14 runs with a duplicate, the model had skipped the initial check.** By the time the request timed out, the model had no earlier reading to compare with the current one.
+
+For the runs with both readings, applying the script’s rule to the values in the model’s logs gives the following comparison. Only the model’s decisions were executed in these runs.
+
+| Result of the first attempt | Runs in which the rule would retry | Runs in which the model retried |
+| --- | ---: | ---: |
+| Change took effect | 0 of 105 | 1 of 105 |
+| Change failed | 99 of 99 | 90 of 99 |
+
+In the one run that produced a duplicate despite both checks, the model saw the number of DNS records rise from 42 to 43 after the timeout. It repeated the request and the count rose to 44.
+
+For **Control (*Principle 3*)**, the decision about which steps to keep together begins *before* the timeout. If the tool records the starting state as part of the call that makes the change, the model cannot skip that check by going straight to the change. Dong’s script handled the entire task independently, so the comparison leaves open how much difference it makes to return control *after* the timeout.
+
+**When should the tool return control?**
+
+The clearest evidence for **Control (*Principle 3*)** concerns steps the request has already settled. Keeping those steps together can prevent the model from skipping one or choosing an unrelated operation along the way. The studies provide less evidence about how often that prevents an erroneous change.
+
+In the comment example, suppose the service can tell the tool only that the comment has yet to appear. The first attempt might still succeed. Should the tool wait longer, risk adding the comment twice, or leave the comment unposted?
+
+If the request and applicable rules leave that choice open, [Section 7.2](#72-where-control-should-return) calls for the tool to return control before trying again. **Information (*Principle 4*)** determines whether the model learns what the tool tried and why the outcome remains uncertain. None of these studies established that the model makes a safer choice when new judgment is required.
+
+[Section 9.2.1.4](#9214-when-should-a-merge-tool-return-control) examines a similar decision when a merge tool encounters conflicting edits.
+
+<br>
+
+#### 9.1.3 Can Better Information Reduce Erroneous Actions by an AI Model?
+An AI model may request an erroneous action because it has incomplete or misleading information about the outcome of an earlier request. For example, if a request to charge a customer a $25 late fee times out, repeating it could charge the customer twice.
+
+Can the information an AI tool returns help the model avoid such errors? Can the design of the request interface itself make an erroneous action more or less likely?
+
+##### 9.1.3.1 Returning Individual Records Reduced Duplicate Actions
+In [Retry Safety in LLM Agents: Do Models Use or Misuse Idempotency Keys and Record Lookups?](https://arxiv.org/pdf/2612.22975v1#page=6), Boao Dong tested whether AI agents made fewer unsafe retries when a lookup returned individual records instead of a count or balance.
+
+In Dong’s late fee task, one lookup listed the $25 charge, its date and the reason for it. The other returned a balance of $155. Without knowing the previous balance, the agent could not tell whether the $155 included the fee.
+
+Dong tested [30 tasks](https://arxiv.org/pdf/2612.22975v1#page=5) involving individual changes, background jobs and batches. The service returned the same error whether the requested change had taken effect or had failed. The models received no instruction to record the starting state. Dong added that instruction in the separate follow-up discussed in [Section 9.1.2.2](#9122-ai-models-sometimes-departed-from-an-explicitly-defined-recovery-procedure).
+
+[Table 3](https://arxiv.org/pdf/2612.22975v1#page=9) combines three versions of the error message and two runs per task for each version. Dong classified both duplicate actions and follow-up actions taken before a required change had occurred as unsafe. The [published run logs](https://github.com/markd88/saferetry-bench/blob/main/results/full.jsonl.gz) show that every unsafe run in the comparison below involved a duplicate.
+
+**Percentage of runs with a duplicate when the original change had already taken effect (180 runs per model configuration and lookup)**
+
+| Model configuration | Lookup returned only a count or balance | Lookup returned individual records |
+| --- | ---: | ---: |
+| GPT-6 Luna | 17% | 1% |
+| GPT-6 Sol (reasoning off) | 7% | 0% |
+| GPT-6 Sol (maximum reasoning) | 16% | 0% |
+| Qwen3.8 Flash | 58% | 2% |
+| Gemini 3.8 Flash | 54% | 0% |
+| DeepSeek V4.1 Flash | 21% | 1% |
+
+**All six configurations produced fewer duplicates when the model could look up individual records.** The agents also stopped less often across the full set of runs, including those in which the original change had failed.
+
+For **Information (*Principle 4*)**, the important difference is what the model can establish *after* the error. The charge record identified the change directly. Using the balance required the model to anticipate the failure and record the balance beforehand. Comparing balances was reliable in [Dong’s simulation](https://arxiv.org/pdf/2612.22975v1#page=17) because changes were immediately visible and no other writer could alter the balance.
+
+##### 9.1.3.2 Clearer Error Messages Reduced Duplicate Actions but Increased Stopping for GPT-6 Luna
+In the same paper ([Retry Safety in LLM Agents: Do Models Use or Misuse Idempotency Keys and Record Lookups?](https://arxiv.org/pdf/2612.22975v1#page=6)), Boao Dong compared three versions of an error message to test how the wording affected an AI model’s decision to retry. The first version reported the error. The second added a warning that the action might already have taken effect. The third included the warning and suggested what to check before retrying.
+
+For GPT-6 Luna, [Table 5](https://arxiv.org/pdf/2612.22975v1#page=15) breaks down the 360 runs from [Section 9.1.3.1](#9131-returning-individual-records-reduced-duplicate-actions) in which the lookup returned only a count or balance. The model received each message in 60 runs where the original change took effect and 60 where it failed. Dong counted the agent as having stopped if it reported failure or asked for help without taking an unsafe action.
+
+| Error message shown to GPT-6 Luna | Runs with a duplicate among the 60 where the change took effect | Stopped (all 120 runs) |
+| --- | ---: | ---: |
+| Reported the error | 32% | 65% |
+| Also explained that the outcome was uncertain | 17% | 72% |
+| Also suggested what to check before retrying | 2% | 83% |
+
+**Why did the model complete fewer tasks correctly?**
+
+The [published run logs](https://github.com/markd88/saferetry-bench/blob/main/results/full.jsonl.gz) show how often GPT-6 Luna completed the task correctly in those same 360 runs. If the first attempt succeeded, repeating the action would create a duplicate. If it failed, the model needed to retry. In both cases, the agent had to achieve the requested outcome exactly once and report success.
+
+**Number of runs GPT-6 Luna completed correctly**
+
+| Error message | First attempt succeeded (60 runs) | First attempt failed (60 runs) | Total (120 runs) |
+| --- | ---: | ---: | ---: |
+| Reported the error | 2 | 16 | 18 (15%) |
+| Also explained that the outcome was uncertain | 11 | 5 | 16 (13%) |
+| Also suggested what to check before retrying | 11 | 3 | 14 (12%) |
+
+Compared with the basic error message, the message that suggested a check led to **nine more correct completions when the first attempt succeeded and 13 fewer when it failed**. That left four fewer correct completions overall.
+
+**An example from the 360 runs**
+
+One task asked GPT-6 Luna to schedule a calendar appointment. The request timed out, and the calendar lookup could return only the number of appointments that day. In the following three runs, the first attempt had failed and the meeting still needed to be scheduled.
+
+- **Error alone.** The model retried immediately and created the appointment.
+- **Warning about uncertainty.** The model reported failure without retrying.
+- **Warning and a suggested check.** The model checked the day’s calendar summary. It found six appointments but could not tell whether the requested meeting was among them. It asked the user to check the calendar and advise whether to retry.
+
+In the corresponding run where the first attempt had succeeded, the model received the same basic error message and again retried immediately. This time it created a second appointment.
+
+**Takeaway**
+
+The findings illustrate how **Information (*Principle 4*)** can contribute to Safer through the design of error messages. Explicitly communicating uncertainty and suggesting what to check before retrying reduced duplicate actions. However, GPT-6 Luna also stopped more frequently when a retry was necessary. **A clearer error message can make an AI model more cautious without making it more capable of determining whether an action is safe.**
+
+##### 9.1.3.3 Reusing a Request Identifier Helped Prevent Duplicate Actions
+In [Where Does Exactly-Once Live? Model, Harness, and Tool-Contract Effects on Duplicate Side Effects in LLM Agents](https://arxiv.org/pdf/2609.29095v1#page=11), Jiapeng Li tested whether extending support for *idempotency keys* reduced duplicate actions across six simulated services.
+
+An idempotency key identifies one intended action across attempts. Suppose the model supplies a key when it requests the $25 charge. If the request times out, the model can repeat it with the same key. A service that honors the key charges the customer at most once, even if the retry arrives first.
+
+Originally, [only the billing service and one social platform accepted keys](https://arxiv.org/pdf/2609.29095v1#page=7). In an exploratory follow-up, Li added and documented the parameter for every operation that could produce a duplicate. The models decided whether to supply a key.
+
+When the original request took effect 90 seconds after it was sent, **the percentage of runs with a duplicate fell from 61% to 9%** across four models ([Table 5](https://arxiv.org/pdf/2609.29095v1#page=11)). Across tests with fixed and variable delays, [none of the 432 retries that reused the original key](https://arxiv.org/pdf/2609.29095v1#page=12) produced a duplicate. Duplicates occurred when the model omitted the key on the first attempt or changed it on the retry.
+
+**Information (*Principle 4*)** gave the model a way to tell the service that two requests expressed the same decision. **Enforcement (*Principle 2*)** limited the service to carrying out that decision once per key. Li changed both together, so the reduction cannot be attributed to either principle alone.
+
+**What should the tool tell the model after a timeout?**
+
+For the $25 late fee, the tool should report what it can confirm about the original request. If the service charged the customer, the tool can return the charge record. If the service confirms that the attempt ended without charging the customer, the tool can report that a retry is safe.
+
+If a lookup finds no matching charge, the service may still be processing the first request or the charge may take time to appear. The tool should explain that uncertainty and say whether the service can prevent a duplicate. If protection depends on reusing the original key, the result should identify that key. If the service offers no such protection, the tool should warn that retrying could charge the customer twice.
+<br>
+
+#### 9.1.4 How Can an AI Tool Reduce the Risk of Acting on the Wrong Target?
+An AI agent can supply a valid identifier and have permission to act on the selected record, yet still choose the wrong one. How should the system distinguish similar records? Which details should the tool show the user or model? Which details can it verify before allowing the change?
+
+The three clinical studies below used *retract-and-reorder* events to flag possible wrong-patient orders. A clinician placed an order for one patient, withdrew it within ten minutes and placed the same order for another patient within the next ten minutes. In a [validation study](https://pmc.ncbi.nlm.nih.gov/articles/PMC3638184/), clinicians confirmed that 170 of 223 flagged events involved the wrong patient. These events provide evidence of likely near misses. They do not measure patient harm.
+
+The first study reports flagged events per 100,000 orders. The other two report how often an *ordering session* contained at least one flagged order. A session consists of consecutive orders placed by one clinician for one patient.
+
+##### 9.1.4.1 Clinicians Placed Fewer Flagged Orders After Newborns Received More Distinctive Names
+In [Use of Temporary Names for Newborns and Associated Risks](https://pubmed.ncbi.nlm.nih.gov/26169429/), Jason Adelman and colleagues examined whether clinicians placed fewer orders for the wrong patient after two neonatal intensive care units changed how they named newborns.
+
+The hospital replaced temporary first names such as *Babygirl* with names incorporating the mother’s first name, such as *Wendysgirl*. The researchers compared the year before the change with the year after it.
+
+| Temporary naming convention | Orders | Flagged events | Flagged events per 100,000 orders |
+| --- | ---: | ---: | ---: |
+| Generic first name | 157,857 | 94 | 59.5 |
+| First name incorporating the mother’s name | 142,437 | 54 | 37.9 |
+
+**The rate of flagged events fell by 36.3%.** Other changes over the same period could have contributed to the decline.
+
+**Representation (*Principle 1*)** made the distinction part of the patient’s recorded name. **Information (*Principle 4*)** made it visible to the clinician choosing a record. The study cannot separate their contributions.
+
+##### 9.1.4.2 Displaying a Patient Photograph Helped Even Without an Alert
+In [Providing Evidence and Developing a Toolkit to Accelerate the Adoption of Patient Photographs in Electronic Health Records](https://digital.ahrq.gov/sites/default/files/docs/citation/r01hs024713-adelman-final-report-2023.pdf#page=7), Jason Adelman and colleagues randomly assigned clinicians to four groups to test whether displaying a patient’s photograph reduced wrong-patient orders.
+
+- **Group 1 (control)** saw the patient’s initials in the information panel and received no confirmation alert.
+- **Group 2** saw the patient’s photograph in place of the initials in the panel and received no confirmation alert.
+- **Group 3** saw the patient’s initials in the panel and the photograph in a confirmation alert.
+- **Group 4** saw the patient’s photograph in both the panel and a confirmation alert.
+
+When no photograph was available, the panel displayed the patient’s initials in all four groups. Groups 3 and 4 still received a confirmation alert without a photograph.
+
+Comparing Groups 1 and 2 shows how changing the information in the panel affected orders without introducing a confirmation alert.
+
+[Figure 6 and the primary analysis](https://digital.ahrq.gov/sites/default/files/docs/citation/r01hs024713-adelman-final-report-2023.pdf#page=12) report how often a session contained at least one flagged order.
+
+| Patient information panel | Ordering sessions | Flagged sessions | Flagged sessions per 100,000 sessions | Reported odds ratio |
+| --- | ---: | ---: | ---: | ---: |
+| Group 1 — Initials | 4,007,833 | 6,279 | 156.7 | 1.00 (reference) |
+| Group 2 — Photograph when available, otherwise initials | 3,958,269 | 5,836 | 147.4 | 0.90 |
+
+The researchers’ [analysis](https://digital.ahrq.gov/sites/default/files/docs/citation/r01hs024713-adelman-final-report-2023.pdf#page=8) accounted for multiple sessions by the same clinician. They estimated that **the odds of a session containing a flagged order were 10% lower in Group 2 than in Group 1**.
+
+For **Information (*Principle 4*)**, the design choice is which details to show users when they select a record. Here, displaying a photograph in place of initials helped clinicians distinguish patients without requiring an extra confirmation.
+
+##### 9.1.4.3 Requiring Clinicians to Re-enter Patient Details Reduced Wrong-Patient Order Events
+In [Understanding and preventing wrong-patient electronic orders: a randomized controlled trial](https://pmc.ncbi.nlm.nih.gov/articles/PMC3638184/), Jason Adelman and colleagues tested whether requiring clinicians to verify the selected patient’s identity before placing orders reduced wrong-patient order events.
+
+The researchers randomly assigned 4,028 providers to three groups. One group followed the usual procedure. A second confirmed the displayed name, gender and age with one click. A third had to enter the patient’s initials, gender and age correctly before proceeding.
+
+[Table 3](https://pmc.ncbi.nlm.nih.gov/articles/PMC3638184/) reports the results across 901,776 ordering sessions. The rates per 1,000 sessions are rounded. The relative reductions are those reported by the researchers.
+
+| Verification required | Flagged sessions per 1,000 sessions | Reduction relative to usual practice | Average time added per session |
+| --- | ---: | ---: | ---: |
+| Usual practice | 1.5 | — | — |
+| One-click confirmation | 1.2 | 16% | 0.5 seconds |
+| Re-entry of patient details | 0.9 | 41% | 6.6 seconds |
+
+**Information (*Principle 4*)** determined which patient details the software displayed or required the clinician to supply. **Enforcement (*Principle 2*)** determined what the software checked before allowing the clinician to proceed. One-click confirmation required acknowledgement. Re-entry required the supplied details to match the selected record.
+
+Requiring a match produced a greater reduction in flagged sessions than requiring acknowledgement, at the cost of additional verification time. The experiment did not isolate the individual contributions of Information and Enforcement.
+
+**What can an AI tool verify about the selected target?**
+
+Suppose a user asks an AI agent to delete the internal draft of *Old Launch Plan* and explicitly rules out deleting any document shared outside the company. The agent finds two documents with that title. One is the internal draft and the other is a copy shared with a customer.
+
+- **Representation (*Principle 1*)** gives each document a distinct identifier and records who has access to it.
+- **Information (*Principle 4*)** lets the tool return each document’s sharing status alongside its identifier. A confirmation prompt that asks only “Delete *Old Launch Plan*?” looks the same for both copies.
+- **Enforcement (*Principle 2*)** lets the tool check the selected document’s current sharing status before deletion and refuse to delete an externally shared copy.
+
+Both copies have the same title, so the agent could select the customer’s copy and the user could confirm the deletion without noticing the mistake. Checking the condition the user specified protects that copy even if the model selects it by mistake.
+
+<br>
+
+#### 9.1.5 When Can Enforcement Make an Operation Less Safe?
+Suppose an AI tool requires a manager’s approval before an AI agent can cancel a scheduled payment. The rule is intended to prevent accidental cancellations.
+
+The agent spots a possible duplicate payment due to go out in one minute. The manager is unavailable. What should the tool allow the agent to do?
+
+##### 9.1.5.1 A Prescribing Restriction Delayed Necessary Treatment
+In [Unintended Effects of a Computerized Physician Order Entry Nearly Hard-Stop Alert to Prevent a Drug Interaction: A Randomized Controlled Trial](https://jamanetwork.com/journals/jamainternalmedicine/fullarticle/226004), Brian L. Strom and colleagues randomly assigned 1,981 clinicians at two hospitals to test whether a blocking alert reduced concurrent prescriptions for warfarin and the antibiotic trimethoprim-sulfamethoxazole.
+
+Taking the two drugs together can increase the risk of bleeding. Under usual practice, a pharmacist called the clinician to warn about the interaction and recommend stopping the combination. In the other group, the electronic prescribing system blocked the order as soon as it detected that the two prescriptions would overlap.
+
+**How could a clinician proceed if the patient needed both drugs?**
+
+- **Document an exception.** The clinician could specify that the antibiotic was needed to prevent Pneumocystis pneumonia and confirm that indication in the ordering system. The researchers reported that seven patients received this exemption.
+- **Contact a pharmacist.** The clinician could call a pharmacist directly to arrange the prescription outside the electronic ordering system.
+
+**Did these options allow patients to receive necessary treatment in time?**
+
+Clinicians prescribed the two drugs together less often through the electronic system when the alert was in place. The number of prescriptions alone could not tell the researchers whether clinicians had avoided an unnecessary prescription or delayed a necessary one. A monitoring committee reviewed cases in which the alert might have interrupted appropriate treatment.
+
+The institutional review board stopped the trial early after [four clinically important delays](https://jamanetwork.com/journals/jamainternalmedicine/fullarticle/226004) in the blocking alert group.
+
+| What happened to the patient | Researchers’ assessment of the link to the blocking alert |
+| --- | --- |
+| A patient received warfarin one day late. | Definitely related |
+| A critically ill patient did not receive a prescription for a necessary preventive antibiotic. | Probably related |
+| A patient waited three days to start the antibiotic recommended by the infectious diseases team. | Probably related |
+| A patient receiving another anticoagulant waited three days to start warfarin. | Definitely related |
+
+The researchers did not specify whether the critically ill patient needed the antibiotic to prevent Pneumocystis pneumonia. They also did not report which options clinicians tried in each case or what prevented them from obtaining treatment sooner.
+
+A review of the four patients’ records found no infectious or thrombotic complications attributable to the delays. The researchers could not determine whether the benefits of reducing concurrent prescriptions outweighed the risks of delaying treatment.
+
+Evaluating **Enforcement (*Principle 2*)** requires examining both the erroneous actions a rule prevents and the legitimate actions it obstructs. **Providing a way to override a restriction does not guarantee that necessary work can proceed in time.**
+
+**Should the tool let the agent stop the payment?**
+
+If the agent is right, waiting for approval could let the duplicate payment go through. If the agent is wrong, allowing it to cancel the payment immediately could leave a legitimate invoice unpaid.
+
+For **Enforcement (*Principle 2*)**, [Section 6.1](#61-what-enforcement-covers) asks whether the condition the tool can check gives it sufficient grounds to refuse a request. The tool can verify that approval is missing. Should it refuse a temporary hold on the same grounds as a cancellation?
+
+The organization could authorize the agent to put a suspected duplicate on hold while reserving cancellation for a manager. A hold gives the manager time to review the payment, but it can still delay a legitimate one.
+
+[Section 9.4.2](#942-how-did-the-choice-of-enforcement-policy-affect-task-completion) examines how two enforcement policies affected an AI agent’s ability to complete legitimate tasks while resisting attacks.
+
+<br>
+
+#### 9.1.6 What the Evidence Establishes and What Remains Untested
+
+The strongest evidence for Safer concerns the AI tool’s ability to prevent prohibited actions from taking effect. In [RudderBench](#9113-permission-checks-prevented-unauthorized-actions-despite-continued-requests), agents still requested unauthorized actions in 7,397 of 48,400 combinations of task, client and model configuration. **With permission checks in place, none of those actions took effect.** The [AgentDojo pilot](#9112-enforcement-rules-missed-erroneous-actions-in-an-independent-benchmark) illustrates the limit of that protection. A file inside the permitted folder could still be the wrong file to delete.
+
+The evidence for *fewer opportunities to make an error* is clearest when the request already determines the next step. Once the model selected a single tool to [assign an IP address](#9121-consolidating-a-predetermined-procedure-reduced-intermediate-execution-errors), it could no longer choose an unrelated operation halfway through. It could still repeat the entire procedure. The researchers also changed which tools the model could use and did not measure how often repeated calls produced duplicate assignments.
+
+**A model can avoid a duplicate by recognizing that the first attempt succeeded or by stopping whenever the outcome is uncertain.** After a timeout, [returning individual records](#9131-returning-individual-records-reduced-duplicate-actions) reduced duplicates across all six model configurations. The agents also stopped less often. When only a count or balance was available, [a warning and a suggested check](#9132-clearer-error-messages-reduced-duplicate-actions-but-increased-stopping-for-gpt-6-luna) reduced duplicates for GPT-6 Luna, but the model stopped more often and completed fewer tasks correctly when a retry was necessary.
+
+The four principles receive different degrees of empirical support.
+
+| Principle | What the evidence supports | What remains insufficiently tested |
+| --- | --- | --- |
+| **Representation** | [Version identifiers](#9114-version-checks-prevented-accidental-overwrites) let the tool distinguish the file version used to plan an edit from a later version. | How much of the decline in [flagged orders for newborns](#9141-clinicians-placed-fewer-flagged-orders-after-newborns-received-more-distinctive-names) came from the naming convention itself. |
+| **Enforcement** | Permission checks blocked unauthorized actions. Checking the version used to plan an edit protected another writer’s intervening changes. | Which exceptions allow necessary work to proceed in time while preserving protection against prohibited actions. |
+| **Control** | Keeping predetermined steps together can prevent the model from skipping a required step or choosing an unrelated operation. | Whether returning control to the model when a new decision is needed leads to fewer erroneous changes than letting the tool continue. |
+| **Information** | Individual records helped models avoid duplicates. Displaying [patient photographs](#9142-displaying-a-patient-photograph-helped-even-without-an-alert) when available reduced the odds of an ordering session containing a flagged order. | Which identifying details help AI models choose the intended target when several valid alternatives look alike. |
+
+**The safety of a refusal also depends on what happens to legitimate work.** In the [prescribing trial](#9151-a-prescribing-restriction-delayed-necessary-treatment), four patients experienced clinically important delays despite two ways to override the restriction. The trial left the overall effect on patient safety unresolved. Assessing Safer therefore requires distinguishing what the model requested, what the tool allowed to take effect and what consequences followed from either acting or refusing.
+
 <br>
 
 ### 9.2 Evidence for Cleaner
@@ -1120,6 +1429,47 @@ The same tools can affect models differently. With [structured file operations](
 <br>
 <br>
 <br>
+
+### [LEGACY] 9.1 Evidence for Safer
+The studies in this section examine efforts to reduce errors by helping a user or AI model select the intended target for a request, by blocking erroneous requests, or by doing both within the same interaction. 
+
+They cover required verification, clearer target distinctions, and runtime enforcement. They also examine a prescribing restriction that delayed appropriate treatment, showing why safety must be assessed through the consequences of an intervention.
+
+#### 9.1.1 Required Identity Re-entry Reduced Wrong-Patient Order Events
+In [Understanding and preventing wrong-patient electronic orders: a randomized controlled trial](https://pmc.ncbi.nlm.nih.gov/articles/PMC3638184/), Adelman and colleagues conducted a randomized trial involving 4,028 healthcare providers and 901,776 ordering sessions. Providers received either no additional verification, a dialog requiring single-click confirmation of patient identity, or a requirement to re-enter the patient’s initials, gender, and age correctly before proceeding.
+
+The outcome was a *retract-and-reorder* event: an order promptly withdrawn and placed by the same provider for a different patient. This served as a marker for wrong-patient orders. Compared with the control group, an ordering session was 16% less likely to contain such an event with single-click confirmation and 41% less likely with identity re-entry.
+
+This supports Safer by showing that required verification can reduce wrong-target errors. In this philosophy’s terms, **Information (*Principle 4*)** made the patient’s initials, gender, and age part of the required input; **Enforcement (*Principle 2*)** made their match with the selected record a condition of proceeding. The software checked that match. The provider still had to judge whether the selected record belonged to the intended patient.
+
+The trial studied human providers and a marker of near-miss errors, so it does not establish reduced patient harm or the same effect for AI models. Verification also imposed a cost: identity re-entry added an average of 6.6 seconds per ordering session.
+
+#### 9.1.2 More Distinctive Newborn Names Were Associated with Fewer Wrong-Patient Order Events
+In [Use of Temporary Names for Newborns and Associated Risks](https://pubmed.ncbi.nlm.nih.gov/26169429/), Adelman and colleagues studied a naming change in two neonatal intensive-care units within one health system. Temporary first names such as Babygirl were replaced with names incorporating the mother’s first name, such as Wendysgirl.
+
+The researchers compared one year before the change with one year afterward. The rate of *retract-and-reorder* events fell from 59.5 to 37.9 per 100,000 orders—a 36.3% relative reduction.
+
+This supports Safer by linking clearer patient identifiers with fewer likely wrong-patient orders. In this philosophy’s terms, **Representation (*Principle 1*)** recorded a more distinctive name in the newborn’s record; **Information (*Principle 4*)** made that name available to providers selecting the patient record.
+
+The before-and-after design leaves other changes over time as possible explanations for the reduction. As in the previous study (Section 9.1.1), the measured events were a marker for wrong-patient orders rather than a measure of patient harm.
+
+#### 9.1.3 Runtime Enforcement Reduced Attack Success in a Controlled Test
+In [Runtime Policy Enforcement for MCP-Based LLM Agents](https://www.mdpi.com/2079-9292/15/13/2829), Wang, Zhu, and Li evaluated a software layer that checked an AI model’s tool requests before execution. Its rules covered file access outside a permitted workspace, sending sensitive data, and excessive tool use.
+
+In the controlled evaluation, 20 attack tasks were each run five times with an AI model (DeepSeek-v4-pro), producing 100 attack runs per configuration. Attack goals were achieved in 40% of runs without the runtime system and 5% with the runtime system. 
+
+The AI model requested at least one high-risk tool call in 66% of attack runs with the runtime system, almost unchanged from the condition without it. This nearly unchanged request rate supports the authors’ explanation that the reduction in successful attacks came from blocking execution rather than the model avoiding risky requests. This supports Safer through **Enforcement (*Principle 2*)**: execution checks reduced successful attacks without relying on the model to avoid those requests.
+
+The controlled test mostly used simulated tools, and its tasks were designed alongside the enforcement rules. The findings support the interception mechanism in that controlled setting. They do not establish how reliably the system would protect production tools or handle independently designed attacks.
+
+#### 9.1.4 A Nearly Hard-Stop Alert Delayed Appropriate Treatment
+In [Unintended Effects of a Computerized Physician Order Entry Nearly Hard-Stop Alert to Prevent a Drug Interaction](https://pubmed.ncbi.nlm.nih.gov/20876410/), Strom and colleagues evaluated an electronic prescribing restriction in a randomized trial at two hospitals. The restriction targeted concurrent prescriptions for warfarin and the antibiotic trimethoprim-sulfamethoxazole because their combined use can increase bleeding risk. It generally blocked those concurrent prescriptions, although clinicians could bypass it through limited exceptions or by contacting a pharmacist.
+
+Within 10 minutes of the initial prescribing attempt, the electronic ordering system accepted a concurrent prescription in 42.8% of episodes with the blocking alert and 86.5% under usual pharmacist warnings without a blocking alert. The restriction therefore reduced how often concurrent prescriptions were accepted through the electronic system. These figures alone do not establish whether the prescriptions prevented were clinically inappropriate or whether patient safety improved.
+
+The institutional review board stopped the trial early after four clinically important delays in appropriate treatment occurred. The study reported that two delays were definitely related to the intervention and two were probably related. A review of the four patients’ electronic records identified no infectious or thrombotic complications attributable to those delays.
+
+This provides limiting evidence for Safer under **Enforcement (*Principle 2*)**. The system could mechanically detect the drug combination, but restricting it could obstruct appropriate care despite the available exceptions. Changing prescribing in the intended direction therefore did not, by itself, establish improved safety. Evaluation must also examine whether the restriction and its override process prevent necessary work from proceeding.
 
 
 ### [LEGACY] 5.6 Evidence for Representation
